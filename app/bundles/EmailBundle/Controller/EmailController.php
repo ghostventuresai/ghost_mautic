@@ -935,7 +935,7 @@ class EmailController extends FormController
             || !$this->security->hasEntityAccess(
                 'email:emails:viewown',
                 'email:emails:viewother',
-                $entity->getCreatedBy()
+                $emailEntity->getCreatedBy()
             )
         ) {
             return $this->accessDenied();
@@ -1127,12 +1127,16 @@ class EmailController extends FormController
      * @throws \Exception
      * @throws \Mautic\CoreBundle\Exception\FileNotFoundException
      */
-    public function builderAction(Request $request, SlotsHelper $slotsHelper, $objectId)
-    {
+    public function builderAction(
+        Request $request,
+        SlotsHelper $slotsHelper,
+        $objectId,
+        \MauticPlugin\LeuchtfeuerThemeSwitchingBundle\Service\ThemeSwitchingService $themeSwitcher
+    ) {
         /** @var EmailModel $model */
         $model = $this->getModel('email');
 
-        // permission check
+        // Permission check
         if (str_contains($objectId, 'new')) {
             $isNew = true;
             if (!$this->security->isGranted('email:emails:create')) {
@@ -1143,45 +1147,68 @@ class EmailController extends FormController
         } else {
             $isNew  = false;
             $entity = $model->getEntity($objectId);
-            if (null == $entity
-                || !$this->security->hasEntityAccess(
-                    'email:emails:viewown',
-                    'email:emails:viewother',
-                    $entity->getCreatedBy()
-                )
-            ) {
+
+            if (null === $entity || !$this->security->hasEntityAccess(
+                'email:emails:viewown',
+                'email:emails:viewother',
+                $entity->getCreatedBy()
+            )) {
                 return $this->accessDenied();
             }
         }
 
-        $template = InputHelper::clean($request->query->get('template'));
-        $slots    = $this->factory->getTheme($template)->getSlots('email');
+        $template         = InputHelper::clean($request->query->get('template'));
+        $originalEmailId  = $request->query->get('original');
+        $translationMode  = $request->query->getBoolean('translationMode', false);
+        $usePluginMerge   = $request->query->getBoolean('usePluginMerge', false);
 
-        // merge any existing changes
+        // Direct plugin logic call
+        if ($usePluginMerge && $originalEmailId && $template) {
+            $result = $themeSwitcher->mergeAndSaveEmail(
+                $model,
+                $objectId,
+                $originalEmailId,
+                $template,
+                $translationMode
+            );
+
+            if ($result) {
+                $this->addFlash('notice', 'Plugin: Theme content merged and saved (via builderAction).');
+
+                return $this->redirectToRoute('mautic_email_action', [
+                    'objectAction' => 'edit',
+                    'objectId'     => $objectId,
+                ]);
+            } else {
+                $this->addFlash('error', 'Plugin: Failed to merge and save email.');
+            }
+        }
+
+        // Standard builder logic
+        $slots = $this->factory->getTheme($template)->getSlots('email');
+
         $newContent = $request->getSession()->get('mautic.emailbuilder.'.$objectId.'.content', []);
         $content    = $entity->getContent();
 
         if (is_array($newContent)) {
             $content = array_merge($content, $newContent);
-            // Update the content for processSlots
             $entity->setContent($content);
         }
 
         $this->processSlots($slotsHelper, $slots, $entity);
 
-        $logicalName = $this->factory->getHelper('theme')->checkForTwigTemplate('@themes/'.$template.'/html/email.html.twig');
-
-        return $this->render(
-            $logicalName,
-            [
-                'isNew'    => $isNew,
-                'slots'    => $slots,
-                'content'  => $content,
-                'email'    => $entity,
-                'template' => $template,
-                'basePath' => $request->getBasePath(),
-            ]
+        $logicalName = $this->factory->getHelper('theme')->checkForTwigTemplate(
+            '@themes/'.$template.'/html/email.html.twig'
         );
+
+        return $this->render($logicalName, [
+            'isNew'    => $isNew,
+            'slots'    => $slots,
+            'content'  => $content,
+            'email'    => $entity,
+            'template' => $template,
+            'basePath' => $request->getBasePath(),
+        ]);
     }
 
     /**
@@ -1674,12 +1701,19 @@ class EmailController extends FormController
         $objectId,
         $page = 1
     ) {
+        $permissions = [
+            'lead:leads:viewown',
+            'lead:leads:viewother',
+            'email:emails:viewown',
+            'email:emails:viewother',
+        ];
+
         return $this->generateContactsGrid(
             $request,
             $pageHelperFactory,
             $objectId,
             $page,
-            ['email:emails:viewown', 'email:emails:viewother'],
+            $permissions,
             'email',
             'email_stats',
             'email',
