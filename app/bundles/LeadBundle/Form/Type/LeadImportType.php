@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Form\Type;
 
 use Mautic\CoreBundle\Form\Validator\Constraints\FileEncoding as EncodingValidation;
+use Mautic\CoreBundle\Form\Validator\Constraints\FileNameLength;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
@@ -43,6 +44,9 @@ class LeadImportType extends AbstractType
                     new NotBlank(
                         ['message' => 'mautic.import.file.required']
                     ),
+                    new FileNameLength([
+                        'maxLength' => 191,
+                    ]),
                 ],
                 'error_bubbling' => true,
             ]

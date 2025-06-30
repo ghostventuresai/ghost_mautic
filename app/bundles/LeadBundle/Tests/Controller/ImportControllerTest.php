@@ -49,6 +49,26 @@ final class ImportControllerTest extends MauticMysqlTestCase
     }
 
     /**
+     * Test that filename length validation is properly enforced during import.
+     * Files with names longer than 191 characters should be rejected with a validation error.
+     */
+    public function testImportWithTooLongFilename(): void
+    {
+        $longFilename = str_repeat('a', 200).'.csv';
+        $crawler      = $this->client->request(Request::METHOD_GET, '/s/contacts/import/new');
+        $uploadForm   = $crawler->selectButton('Upload')->form();
+        $file         = new UploadedFile(__DIR__.'/../Fixtures/contacts.csv', $longFilename, 'text/csv');
+
+        $uploadForm['lead_import[file]']->setValue((string) $file);
+        $crawler = $this->client->submit($uploadForm);
+
+        // The form should not proceed to mapping step if filename validation fails
+        // Instead it should show the upload form again with validation errors
+        Assert::assertStringNotContainsString('lead_field_import_buttons_apply', $crawler->html(),
+            'Form should not proceed to mapping step with invalid filename. Current response: '.$crawler->html());
+    }
+
+    /**
      *  @dataProvider validateDataProvider
      */
     public function testImportMappingAndImport(string $skipIfExist, string $expectedName): void
