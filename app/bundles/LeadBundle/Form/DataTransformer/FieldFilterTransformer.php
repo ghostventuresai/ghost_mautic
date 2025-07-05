@@ -63,8 +63,6 @@ class FieldFilterTransformer implements DataTransformerInterface
     }
 
     /**
-     * Form format to database format.
-     *
      * @param mixed $rawFilters
      *
      * @return array|mixed
