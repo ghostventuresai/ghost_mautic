@@ -6,6 +6,7 @@ namespace Mautic\EmailBundle\Tests\Controller;
 
 use Doctrine\ORM\OptimisticLockException;
 use Doctrine\ORM\ORMException;
+use Mautic\CategoryBundle\Entity\Category;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\CoreBundle\Tests\Traits\ControllerTrait;
 use Mautic\DynamicContentBundle\DynamicContent\TypeList;
@@ -18,7 +19,9 @@ use Mautic\LeadBundle\Entity\ListLead;
 use Mautic\ProjectBundle\Entity\Project;
 use PHPUnit\Framework\Assert;
 use Symfony\Bridge\Doctrine\DataCollector\DoctrineDataCollector;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class EmailControllerFunctionalTest extends MauticMysqlTestCase
 {
@@ -75,7 +78,64 @@ final class EmailControllerFunctionalTest extends MauticMysqlTestCase
         $this->assertResponseIsSuccessful('Return code must be 200.');
     }
 
-    /**
+    public function testIndexActionForCategoryFilterOptions(): void
+    {
+        $categoryName = 'FilterTest';
+
+        $category = new Category();
+        $category->setTitle($categoryName);
+        $category->setAlias(strtolower($categoryName));
+        $category->setBundle('global');
+
+        $this->em->persist($category);
+        $this->em->flush();
+        $this->em->clear();
+
+        // --- Load the Emails page ---
+        $crawler = $this->client->request(Request::METHOD_GET, '/s/emails');
+        $this->assertResponseIsSuccessful();
+
+        // --- Extract the quick filters HTML ---
+        $dataContent = $crawler->filter('#core-quick-filters')->extract(['data-content'])[0] ?? '';
+        $crawler     = new Crawler($dataContent, $this->client->getInternalRequest()->getUri());
+
+        // --- Assert all expected labels are present ---
+        $labels = $crawler->filter('label');
+        $this->assertCount(3, $labels);
+        $this->assertEquals('Filter by Segment', $labels->eq(0)->text());
+        $this->assertEquals('Filter by Category', $labels->eq(1)->text());
+        $this->assertEquals('Filter by Theme', $labels->eq(2)->text());
+
+        // --- Check Segment filter select box ---
+        $segmentSelect = $crawler->filter('#mautic\.core\.filter\.lists');
+        $this->assertCount(1, $segmentSelect);
+        $this->assertEquals('Filter by Segment', $segmentSelect->attr('data-placeholder'));
+
+        // --- Check if the default "No Segment available" option is present and disabled ---
+        $firstOption = $segmentSelect->filter('option')->first();
+        $this->assertTrue(null !== $firstOption->attr('disabled'));
+        $this->assertEquals('No Segment available', trim($firstOption->text()));
+
+        // --- Check Category filter select box exists and has the expected option ---
+        $categorySelect = $crawler->filter('#mautic\.core\.filter\.categories');
+        $this->assertEquals(1, $categorySelect->count(), 'Category select list not found');
+
+        // --- Validate data-placeholder using translator service ---
+        $translator = $this->getContainer()->get('translator');
+        \assert($translator instanceof TranslatorInterface);
+        $expectedPlaceholder = $translator->trans('mautic.core.filter.placeholder', [
+            '%entity%' => $translator->trans('mautic.core.filter.categories'),
+        ]);
+        $this->assertEquals($expectedPlaceholder, $categorySelect->attr('data-placeholder'));
+
+        // --- Check for presence of the dynamically created category option ---
+        $categorySelectOptions = $categorySelect->filter('option');
+        $this->assertGreaterThanOrEqual(1, $categorySelectOptions->count(), 'Category options not found');
+        $this->assertEquals('category:filtertest', $categorySelectOptions->eq(1)->attr('value'));
+        $this->assertEquals('FilterTest', trim($categorySelectOptions->eq(1)->text()));
+    }
+
+    /**z
      * Ensure there is no query for DNC reasons if there are no contacts who received the email
      * because it loads the whole DNC table if no contact IDs are provided. It can lead to
      * memory limit error if the DNC table is big.
