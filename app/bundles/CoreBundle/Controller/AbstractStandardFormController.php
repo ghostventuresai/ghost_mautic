@@ -11,6 +11,7 @@ use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Model\AbstractCommonModel;
 use Mautic\CoreBundle\Model\FormModel;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
+use Mautic\CoreBundle\Service\BatchDeleteService;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\FormBundle\Helper\FormFieldHelper;
@@ -41,6 +42,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
         FlashBag $flashBag,
         RequestStack $requestStack,
         CorePermissions $security,
+        protected BatchDeleteService $batchDeleteService,
     ) {
         parent::__construct($managerRegistry, $modelFactory, $userHelper, $coreParametersHelper, $dispatcher, $translator, $flashBag, $requestStack, $security);
     }
@@ -93,55 +95,31 @@ abstract class AbstractStandardFormController extends AbstractFormController
      */
     protected function batchDeleteStandard(Request $request)
     {
-        $page      = $request->getSession()->get('mautic.'.$this->getSessionBase().'.page', 1);
-        $returnUrl = $this->generateUrl($this->getIndexRoute(), ['page' => $page]);
-        $flashes   = [];
+        $sessionBase = $this->getSessionBase();
+        $page        = $request->getSession()->get('mautic.'.$sessionBase.'.page', 1);
+        $returnUrl   = $this->generateUrl($this->getIndexRoute(), ['page' => $page]);
+        $flashes     = [];
 
         $postActionVars = [
             'returnUrl'       => $returnUrl,
             'viewParameters'  => ['page' => $page],
             'contentTemplate' => $this->getControllerBase().'::'.$this->getPostActionControllerAction('batchDelete').'Action',
             'passthroughVars' => [
+                'activeLink'    => '#mautic_'.$sessionBase.'_index',
                 'mauticContent' => $this->getJsLoadMethodPrefix(),
             ],
         ];
 
-        if ('POST' == $request->getMethod()) {
+        if (Request::METHOD_POST === $request->getMethod()) {
             $model     = $this->getModel($this->getModelName());
-            $ids       = json_decode($request->query->get('ids', ''));
-            $deleteIds = [];
-
-            // Loop over the IDs to perform access checks pre-delete
-            foreach ($ids as $objectId) {
-                $entity = $model->getEntity($objectId);
-
-                if (null === $entity) {
-                    $flashes[] = [
-                        'type'    => 'error',
-                        'msg'     => $this->getTranslatedString('error.notfound'),
-                        'msgVars' => ['%id%' => $objectId],
-                    ];
-                } elseif (!$this->checkActionPermission('batchDelete', $entity)) {
-                    $flashes[] = $this->accessDenied(true);
-                } elseif ($model->isLocked($entity)) {
-                    $flashes[] = $this->isLocked($postActionVars, $entity, $this->getModelName(), true);
-                } else {
-                    $deleteIds[] = $objectId;
-                }
-            }
-
-            // Delete everything we are able to
-            if (!empty($deleteIds)) {
-                $entities = $model->deleteEntities($deleteIds);
-
-                $flashes[] = [
-                    'type'    => 'notice',
-                    'msg'     => $this->getTranslatedString('notice.batch_deleted'),
-                    'msgVars' => [
-                        '%count%' => count($entities),
-                    ],
-                ];
-            }
+            $flashes   = $this->batchDeleteService->batchDelete(
+                $model,
+                $postActionVars,
+                $request->query->get('ids', ''),
+                $request->get('search', $request->getSession()->get('mautic.'.$sessionBase.'.filter', '')),
+                $this->getModelName(),
+                [$this, 'isLocked'],
+            );
         } // else don't do anything
 
         return $this->postActionRedirect(
@@ -254,11 +232,9 @@ abstract class AbstractStandardFormController extends AbstractFormController
     /**
      * Deletes the entity.
      *
-     * @param int $objectId
-     *
      * @return \Symfony\Component\HttpFoundation\JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse
      */
-    protected function deleteStandard(Request $request, $objectId)
+    protected function deleteStandard(Request $request, int $objectId)
     {
         $page      = $request->getSession()->get('mautic.'.$this->getSessionBase().'.page', 1);
         $returnUrl = $this->generateUrl($this->getIndexRoute(), ['page' => $page]);
@@ -271,6 +247,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
             'viewParameters'  => ['page' => $page],
             'contentTemplate' => $this->getControllerBase().'::'.$this->getPostActionControllerAction('delete').'Action',
             'passthroughVars' => [
+                'activeLink'    => '#mautic_'.$this->getSessionBase().'_index',
                 'mauticContent' => $this->getJsLoadMethodPrefix(),
             ],
             'entity' => $entity,
