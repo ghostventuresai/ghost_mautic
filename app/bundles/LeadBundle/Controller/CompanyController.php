@@ -10,6 +10,7 @@ use Mautic\LeadBundle\Entity\Company;
 use Mautic\LeadBundle\Form\Type\CompanyMergeType;
 use Mautic\LeadBundle\Model\CompanyModel;
 use Mautic\LeadBundle\Model\FieldModel;
+use Mautic\UserBundle\Model\UserModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,8 +24,13 @@ class CompanyController extends FormController
      *
      * @return JsonResponse|Response
      */
-    public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, $page = 1)
-    {
+    public function indexAction(
+        Request $request,
+        PageHelperFactoryInterface $pageHelperFactory,
+        UserModel $userModel,
+        CompanyModel $companyModel,
+        $page = 1,
+    ) {
         // set some permissions
         $permissions = $this->security->isGranted(
             [
@@ -90,23 +96,24 @@ class CompanyController extends FormController
 
         $pageHelper->rememberPage($page);
 
-        $tmpl  = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
-        $model = $this->getModel('lead.company');
-        \assert($model instanceof CompanyModel);
+        $tmpl       = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
         $companyIds = array_keys($companies);
-        $leadCounts = (!empty($companyIds)) ? $model->getRepository()->getLeadCount($companyIds) : [];
+        $leadCounts = (!empty($companyIds)) ? $companyModel->getRepository()->getLeadCount($companyIds) : [];
+
+        $columnPrefs_company = $userModel->getPreference('user_column_visibility_company', null, $this->user);
 
         return $this->delegateView(
             [
                 'viewParameters' => [
-                    'searchValue' => $search,
-                    'leadCounts'  => $leadCounts,
-                    'items'       => $companies,
-                    'page'        => $page,
-                    'limit'       => $limit,
-                    'permissions' => $permissions,
-                    'tmpl'        => $tmpl,
-                    'totalItems'  => $count,
+                    'searchValue'      => $search,
+                    'leadCounts'       => $leadCounts,
+                    'items'            => $companies,
+                    'page'             => $page,
+                    'limit'            => $limit,
+                    'permissions'      => $permissions,
+                    'tmpl'             => $tmpl,
+                    'totalItems'       => $count,
+                    'companyColPrefs'  => $columnPrefs_company,
                 ],
                 'contentTemplate' => '@MauticLead/Company/list.html.twig',
                 'passthroughVars' => [
