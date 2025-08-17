@@ -1343,13 +1343,13 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private function listsChangedAdd(string $property, ?int $id): void
     {
         $this->initListChanges($property);
-        $this->changes[$property][1] = array_unique(array_merge($this->changes[$property][1], [$id]));
+        $this->recordListChanges($property, array_unique(array_merge($this->changes[$property][1], [$id])));
     }
 
     private function listsChangedRemove(string $property, ?int $id): void
     {
         $this->initListChanges($property);
-        $this->changes[$property][1] = array_diff($this->changes[$property][1], [$id]);
+        $this->recordListChanges($property, array_diff($this->changes[$property][1], [$id]));
     }
 
     public function getDraft(): ?EmailDraft
@@ -1378,7 +1378,7 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
     private function listsChangedSet(string $property, array $ids): void
     {
         $this->initListChanges($property);
-        $this->changes[$property][1] = $ids;
+        $this->recordListChanges($property, $ids);
     }
 
     private function initListChanges(string $property): void
@@ -1404,5 +1404,23 @@ class Email extends FormEntity implements VariantEntityInterface, TranslationEnt
         }
 
         return $keys;
+    }
+
+    /**
+     * @param array<int> $ids
+     */
+    private function recordListChanges(string $property, array $ids): void
+    {
+        $oldList = array_unique($this->changes[$property][0]);
+        sort($oldList);
+
+        $currentList = array_unique($ids);
+        sort($currentList);
+
+        if ($oldList !== $currentList) {
+            $this->changes[$property][1] = $ids;
+        } else {
+            unset($this->changes[$property]);
+        }
     }
 }
