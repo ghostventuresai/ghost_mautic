@@ -62,6 +62,7 @@ class FormController extends CommonFormController
         $permissions = $this->security->isGranted(
             [
                 'form:forms:viewown',
+                'form:forms:viewsamerole',
                 'form:forms:viewother',
                 'form:forms:create',
                 'form:forms:editown',
@@ -74,7 +75,7 @@ class FormController extends CommonFormController
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['form:forms:viewown'] && !$permissions['form:forms:viewother']) {
+        if (!$permissions['form:forms:viewown'] && !$permissions['form:forms:viewsamerole'] && !$permissions['form:forms:viewother']) {
             return $this->accessDenied();
         }
 
@@ -89,9 +90,7 @@ class FormController extends CommonFormController
         $filter     = ['string' => $search, 'force' => []];
         $session->set('mautic.form.filter', $search);
 
-        if (!$permissions['form:forms:viewother']) {
-            $filter['force'][] = ['column' => 'f.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
-        }
+        $this->addRoleBasedFilter($filter, $permissions, 'form:forms:viewother', 'form:forms:viewsamerole', 'f.createdBy');
 
         $orderBy    = $session->get('mautic.form.orderby', 'f.dateModified');
         $orderByDir = $session->get('mautic.form.orderbydir', $this->getDefaultOrderDirection());

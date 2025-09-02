@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Security\Exception\PermissionBadFormatException;
 use Mautic\CoreBundle\Security\Exception\PermissionNotFoundException;
 use Mautic\UserBundle\Entity\Permission;
 use Mautic\UserBundle\Entity\User;
+use Mautic\UserBundle\Entity\UserRepository;
 use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -31,6 +32,7 @@ class CorePermissions implements ResetInterface
         private CoreParametersHelper $coreParametersHelper,
         private array $bundles,
         private array $pluginBundles,
+        private UserRepository $userRepository,
     ) {
         $this->registerPermissionClasses();
     }
@@ -302,11 +304,12 @@ class CorePermissions implements ResetInterface
     /**
      * Checks if the user has access to the requested entity.
      *
-     * @param string|bool $ownPermission
-     * @param string|bool $otherPermission
-     * @param User|int    $ownerId
+     * @param string|bool      $ownPermission
+     * @param string|bool      $otherPermission
+     * @param User|int         $ownerId
+     * @param string|bool|null $sameRolePermission
      */
-    public function hasEntityAccess($ownPermission, $otherPermission, $ownerId = 0): bool
+    public function hasEntityAccess($ownPermission, $otherPermission, $ownerId = 0, $sameRolePermission = null): bool
     {
         $user = $this->userHelper->getUser();
         if (!is_object($user)) {
@@ -314,8 +317,12 @@ class CorePermissions implements ResetInterface
             return false;
         }
 
+        $ownerUser = null;
         if ($ownerId instanceof User) {
-            $ownerId = $ownerId->getId();
+            $ownerUser = $ownerId;
+            $ownerId   = $ownerUser->getId();
+        } elseif ($ownerId) {
+            $ownerUser = $this->userRepository->find((int) $ownerId);
         }
 
         if (!is_bool($ownPermission) && !is_bool($otherPermission)) {
@@ -327,34 +334,57 @@ class CorePermissions implements ResetInterface
             $own   = $permissions[$ownPermission];
             $other = $permissions[$otherPermission];
         } else {
-            if (!is_bool($ownPermission)) {
-                $own = $this->isGranted($ownPermission);
-            } else {
-                $own = $ownPermission;
-            }
-
-            if (!is_bool($otherPermission)) {
-                $other = $this->isGranted($otherPermission);
-            } else {
-                $other = $otherPermission;
-            }
+            $own   = !is_bool($ownPermission) ? $this->isGranted($ownPermission) : $ownPermission;
+            $other = !is_bool($otherPermission) ? $this->isGranted($otherPermission) : $otherPermission;
         }
 
-        $ownerId = (int) $ownerId;
+        // Determine same role permission
+        $sameRole = false;
+        
+        // If a specific same role permission is provided, use it
+        if (null === $sameRolePermission && !is_bool($ownPermission)) {
+            $sameRolePermission = $this->toSameRolePermission($ownPermission);
+        } elseif (null === $sameRolePermission && !is_bool($otherPermission)) {
+            $sameRolePermission = $this->toSameRolePermission($otherPermission);
+        }
+        
+        if (null !== $sameRolePermission && !is_bool($sameRolePermission)) {
+            if ($this->checkPermissionExists($sameRolePermission)) {
+                $sameRole = $this->isGranted($sameRolePermission);
+            }
+        } elseif (is_bool($sameRolePermission)) {
+            $sameRole = $sameRolePermission;
+        }
+
+        $ownerId     = (int) $ownerId;
+        $currentUser = $this->userHelper->getUser();
 
         if (0 === $ownerId) {
-            if ($other) {
-                return true;
-            } else {
-                return false;
-            }
-        } elseif ($own && (int) $this->userHelper->getUser()->getId() === (int) $ownerId) {
-            return true;
-        } elseif ($other && (int) $this->userHelper->getUser()->getId() !== (int) $ownerId) {
-            return true;
-        } else {
-            return false;
+            return $other || $sameRole;
         }
+
+        if ($own && (int) $currentUser->getId() === $ownerId) {
+            return true;
+        }
+
+        if ($other && (int) $currentUser->getId() !== $ownerId) {
+            return true;
+        }
+
+        if ($sameRole && $ownerUser instanceof User && $ownerUser->getRole() && $currentUser->getRole() && $ownerUser->getRole()->getId() === $currentUser->getRole()->getId()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function toSameRolePermission(string $permission): ?string
+    {
+        if (preg_match('/(view|edit|delete|publish)(own|other)$/', $permission, $matches)) {
+            return preg_replace('/(view|edit|delete|publish)(own|other)$/', '$1samerole', $permission);
+        }
+
+        return null;
     }
 
     /**

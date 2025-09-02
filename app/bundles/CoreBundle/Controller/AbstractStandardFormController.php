@@ -793,6 +793,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
             [
                 $this->getPermissionBase().':view',
                 $this->getPermissionBase().':viewown',
+                $this->getPermissionBase().':viewsamerole',
                 $this->getPermissionBase().':viewother',
                 $this->getPermissionBase().':create',
                 $this->getPermissionBase().':edit',
@@ -836,8 +837,13 @@ abstract class AbstractStandardFormController extends AbstractFormController
         $model = $this->getModel($this->getModelName());
         $repo  = $model->getRepository();
 
-        if (!$permissions[$this->getPermissionBase().':viewother']) {
-            $filter['force'][] = ['column' => $repo->getTableAlias().'.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+        if (isset($permissions[$this->getPermissionBase().':viewsamerole'])) {
+            $this->addRoleBasedFilter($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', $repo->getTableAlias().'.createdBy');
+        } else {
+            // Fallback to original behavior if viewsamerole permission doesn't exist
+            if (!$permissions[$this->getPermissionBase().':viewother']) {
+                $filter['force'][] = ['column' => $repo->getTableAlias().'.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+            }
         }
 
         $orderBy    = $session->get('mautic.'.$this->getSessionBase().'.orderby', $repo->getTableAlias().'.'.$this->getDefaultOrderColumn());

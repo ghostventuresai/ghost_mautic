@@ -33,6 +33,7 @@ class SmsController extends FormController
         $permissions = $this->security->isGranted(
             [
                 'sms:smses:viewown',
+                'sms:smses:viewsamerole',
                 'sms:smses:viewother',
                 'sms:smses:create',
                 'sms:smses:editown',
@@ -45,7 +46,7 @@ class SmsController extends FormController
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['sms:smses:viewown'] && !$permissions['sms:smses:viewother']) {
+        if (!$permissions['sms:smses:viewown'] && !$permissions['sms:smses:viewsamerole'] && !$permissions['sms:smses:viewother']) {
             return $this->accessDenied();
         }
 
@@ -65,13 +66,13 @@ class SmsController extends FormController
 
         $filter = ['string' => $search];
 
-        if (!$permissions['sms:smses:viewother']) {
-            $filter['force'][] =
-                [
-                    'column' => 'e.createdBy',
-                    'expr'   => 'eq',
-                    'value'  => $this->user->getId(),
-                ];
+        if (isset($permissions['sms:smses:viewsamerole'])) {
+            $this->addRoleBasedFilter($filter, $permissions, 'sms:smses:viewother', 'sms:smses:viewsamerole', 'e.createdBy');
+        } else {
+            // Fallback to original behavior if viewsamerole permission doesn't exist
+            if (!$permissions['sms:smses:viewother']) {
+                $filter['force'][] = ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+            }
         }
 
         $orderBy    = $session->get('mautic.sms.orderby', 'e.name');

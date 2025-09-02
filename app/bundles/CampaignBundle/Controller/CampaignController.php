@@ -201,6 +201,7 @@ class CampaignController extends AbstractStandardFormController
         $permissions = $this->security->isGranted(
             [
                 'campaign:campaigns:viewown',
+                'campaign:campaigns:viewsamerole',
                 'campaign:campaigns:viewother',
                 'campaign:campaigns:create',
                 'campaign:campaigns:editown',
@@ -211,7 +212,7 @@ class CampaignController extends AbstractStandardFormController
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['campaign:campaigns:viewown'] && !$permissions['campaign:campaigns:viewother']) {
+        if (!$permissions['campaign:campaigns:viewown'] && !$permissions['campaign:campaigns:viewsamerole'] && !$permissions['campaign:campaigns:viewother']) {
             return $this->accessDenied();
         } elseif (!$this->security->isGranted('campaign:export:enable', 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -227,7 +228,7 @@ class CampaignController extends AbstractStandardFormController
         $objectIds      = json_decode($ids, true);
 
         if (empty($ids)) {
-            $repo = $this->em->getRepository(Campaign::class);
+            $repo = $this->doctrine->getRepository(Campaign::class);
             $repo->setTranslator($this->translator);
 
             $args = [
@@ -418,6 +419,7 @@ class CampaignController extends AbstractStandardFormController
             [
                 'campaign:campaigns:view',
                 'campaign:campaigns:viewown',
+                'campaign:campaigns:viewsamerole',
                 'campaign:campaigns:viewother',
                 'campaign:campaigns:create',
                 'campaign:campaigns:edit',
@@ -461,8 +463,13 @@ class CampaignController extends AbstractStandardFormController
 
         $model = $this->getModel('campaign');
 
-        if (!$permissions[$this->getPermissionBase().':viewother']) {
-            $filter['force'][] = ['column' => 'c.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+        if (isset($permissions[$this->getPermissionBase().':viewsamerole'])) {
+            $this->addRoleBasedFilter($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', 'c.createdBy');
+        } else {
+            // Fallback to original behavior if viewsamerole permission doesn't exist
+            if (!$permissions[$this->getPermissionBase().':viewother']) {
+                $filter['force'][] = ['column' => 'c.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+            }
         }
 
         $orderBy    = $session->get('mautic.campaign.orderby', 'c.dateModified');

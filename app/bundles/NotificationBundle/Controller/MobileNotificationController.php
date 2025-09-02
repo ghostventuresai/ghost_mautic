@@ -33,6 +33,7 @@ class MobileNotificationController extends FormController
         $permissions = $this->security->isGranted(
             [
                 'notification:mobile_notifications:viewown',
+                'notification:mobile_notifications:viewsamerole',
                 'notification:mobile_notifications:viewother',
                 'notification:mobile_notifications:create',
                 'notification:mobile_notifications:editown',
@@ -45,7 +46,7 @@ class MobileNotificationController extends FormController
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['notification:mobile_notifications:viewown'] && !$permissions['notification:mobile_notifications:viewother']) {
+        if (!$permissions['notification:mobile_notifications:viewown'] && !$permissions['notification:mobile_notifications:viewsamerole'] && !$permissions['notification:mobile_notifications:viewother']) {
             return $this->accessDenied();
         }
 
@@ -72,9 +73,13 @@ class MobileNotificationController extends FormController
             ],
         ];
 
-        if (!$permissions['notification:mobile_notifications:viewother']) {
-            $filter['force'][] =
-                ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+        if (isset($permissions['notification:mobile_notifications:viewsamerole'])) {
+            $this->addRoleBasedFilter($filter, $permissions, 'notification:mobile_notifications:viewother', 'notification:mobile_notifications:viewsamerole', 'e.createdBy');
+        } else {
+            // Fallback to original behavior if viewsamerole permission doesn't exist
+            if (!$permissions['notification:mobile_notifications:viewother']) {
+                $filter['force'][] = ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+            }
         }
 
         $orderBy    = $session->get('mautic.mobile_notification.orderby', 'e.name');

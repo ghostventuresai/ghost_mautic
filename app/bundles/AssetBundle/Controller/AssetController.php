@@ -9,6 +9,7 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\FileHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\UserBundle\Entity\User;
 use Oneup\UploaderBundle\Templating\Helper\UploaderHelper;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,6 +25,7 @@ class AssetController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted([
             'asset:assets:viewown',
+            'asset:assets:viewsamerole',
             'asset:assets:viewother',
             'asset:assets:create',
             'asset:assets:editown',
@@ -34,7 +36,7 @@ class AssetController extends FormController
             'asset:assets:publishother',
         ], 'RETURN_ARRAY');
 
-        if (!$permissions['asset:assets:viewown'] && !$permissions['asset:assets:viewother']) {
+        if (!$permissions['asset:assets:viewown'] && !$permissions['asset:assets:viewsamerole'] && !$permissions['asset:assets:viewother']) {
             return $this->accessDenied();
         }
 
@@ -51,10 +53,7 @@ class AssetController extends FormController
 
         $filter = ['string' => $search, 'force' => []];
 
-        if (!$permissions['asset:assets:viewother']) {
-            $filter['force'][] =
-                ['column' => 'a.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
-        }
+        $this->addRoleBasedFilter($filter, $permissions, 'asset:assets:viewother', 'asset:assets:viewsamerole', 'a.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.asset.orderby', 'a.dateModified');
         $orderByDir = $request->getSession()->get('mautic.asset.orderbydir', $this->getDefaultOrderDirection());
@@ -177,13 +176,17 @@ class AssetController extends FormController
                 'tmpl'        => $tmpl,
                 'permissions' => $this->security->isGranted([
                     'asset:assets:viewown',
+                    'asset:assets:viewsamerole',
                     'asset:assets:viewother',
                     'asset:assets:create',
                     'asset:assets:editown',
+                    'asset:assets:editsamerole',
                     'asset:assets:editother',
                     'asset:assets:deleteown',
+                    'asset:assets:deletesamerole',
                     'asset:assets:deleteother',
                     'asset:assets:publishown',
+                    'asset:assets:publishsamerole',
                     'asset:assets:publishother',
                 ], 'RETURN_ARRAY'),
                 'stats' => [

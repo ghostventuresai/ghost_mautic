@@ -21,8 +21,9 @@ class AssetControllerFunctionalTest extends AbstractAssetTestCase
 {
     use ControllerTrait;
 
-    private const SALES_USER = 'sales';
-    private const ADMIN_USER = 'admin';
+    private const SALES_USER   = 'sales';
+    private const ADMIN_USER   = 'admin';
+    private const SALES_USER_2 = 'sales2';
 
     /**
      * Index action should return status code 200.
@@ -122,6 +123,19 @@ class AssetControllerFunctionalTest extends AbstractAssetTestCase
     public function testEditWithPermissions(string $route, array $permission, int $expectedStatusCode, string $userCreatorUN): void
     {
         $userCreator = $this->getUser($userCreatorUN);
+        if (!$userCreator && self::SALES_USER_2 === $userCreatorUN) {
+            $sales       = $this->getUser(self::SALES_USER);
+            $userCreator = new User();
+            $userCreator->setUsername(self::SALES_USER_2);
+            $userCreator->setFirstName('Sales');
+            $userCreator->setLastName('Two');
+            $userCreator->setEmail('sales2@example.com');
+            $userCreator->setPassword($sales->getPassword());
+            $userCreator->setRole($sales->getRole());
+            $userCreator->setIsPublished(true);
+            $this->em->persist($userCreator);
+            $this->em->flush();
+        }
         $userEditor  = $this->getUser(self::SALES_USER);
         $this->setPermission($userEditor, ['asset:assets' => $permission]);
 
@@ -205,6 +219,20 @@ class AssetControllerFunctionalTest extends AbstractAssetTestCase
             'permission'         => ['viewown'],
             'expectedStatusCode' => Response::HTTP_OK,
             'userCreatorUN'      => self::SALES_USER,
+        ];
+
+        yield 'The sales user with view same role permission can view asset created by same role user' => [
+            'route'              => 'view',
+            'permission'         => ['viewown', 'viewsamerole'],
+            'expectedStatusCode' => Response::HTTP_OK,
+            'userCreatorUN'      => self::SALES_USER_2,
+        ];
+
+        yield 'The sales user with view same role permission cannot view asset created by admin' => [
+            'route'              => 'view',
+            'permission'         => ['viewown', 'viewsamerole'],
+            'expectedStatusCode' => Response::HTTP_FORBIDDEN,
+            'userCreatorUN'      => self::ADMIN_USER,
         ];
     }
 

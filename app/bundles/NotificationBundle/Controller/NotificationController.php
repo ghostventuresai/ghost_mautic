@@ -33,6 +33,7 @@ class NotificationController extends AbstractFormController
         $permissions = $this->security->isGranted(
             [
                 'notification:notifications:viewown',
+                'notification:notifications:viewsamerole',
                 'notification:notifications:viewother',
                 'notification:notifications:create',
                 'notification:notifications:editown',
@@ -45,7 +46,7 @@ class NotificationController extends AbstractFormController
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['notification:notifications:viewown'] && !$permissions['notification:notifications:viewother']) {
+        if (!$permissions['notification:notifications:viewown'] && !$permissions['notification:notifications:viewsamerole'] && !$permissions['notification:notifications:viewother']) {
             return $this->accessDenied();
         }
 
@@ -75,9 +76,13 @@ class NotificationController extends AbstractFormController
             ],
         ];
 
-        if (!$permissions['notification:notifications:viewother']) {
-            $filter['force'][] =
-                ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+        if (isset($permissions['notification:notifications:viewsamerole'])) {
+            $this->addRoleBasedFilter($filter, $permissions, 'notification:notifications:viewother', 'notification:notifications:viewsamerole', 'e.createdBy');
+        } else {
+            // Fallback to original behavior if viewsamerole permission doesn't exist
+            if (!$permissions['notification:notifications:viewother']) {
+                $filter['force'][] = ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+            }
         }
 
         $orderBy    = $session->get('mautic.notification.orderby', 'e.name');

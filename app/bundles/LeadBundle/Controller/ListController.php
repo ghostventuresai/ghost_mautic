@@ -50,6 +50,7 @@ class ListController extends FormController
         // set some permissions
         $permissionsToCheck = [
             LeadPermissions::LISTS_VIEW_OWN,
+            LeadPermissions::LISTS_VIEW_SAME_ROLE,
             LeadPermissions::LISTS_VIEW_OTHER,
             LeadPermissions::LISTS_EDIT_OWN,
             LeadPermissions::LISTS_EDIT_OTHER,
@@ -89,14 +90,31 @@ class ListController extends FormController
         $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
 
         if (!$permissions[LeadPermissions::LISTS_VIEW_OTHER]) {
-            $tableAlias        = $model->getRepository()->getTableAlias();
-            $filter['where'][] = [
-                'expr' => 'orX',
-                'val'  => [
-                    ['column' => $tableAlias.'.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()],
-                    ['column' => $tableAlias.'.isGlobal', 'expr' => 'eq', 'value' => 1],
-                ],
-            ];
+            $tableAlias = $model->getRepository()->getTableAlias();
+            
+            if ($permissions[LeadPermissions::LISTS_VIEW_SAME_ROLE] && $this->user->getRole()) {
+                $roleId = $this->user->getRole()->getId();
+                $userIds = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
+                
+                $orConditions = [];
+                foreach ($userIds as $userId) {
+                    $orConditions[] = ['column' => $tableAlias.'.createdBy', 'expr' => 'eq', 'value' => $userId];
+                }
+                $orConditions[] = ['column' => $tableAlias.'.isGlobal', 'expr' => 'eq', 'value' => 1];
+                
+                $filter['where'][] = [
+                    'expr' => 'orX',
+                    'val'  => $orConditions,
+                ];
+            } else {
+                $filter['where'][] = [
+                    'expr' => 'orX',
+                    'val'  => [
+                        ['column' => $tableAlias.'.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()],
+                        ['column' => $tableAlias.'.isGlobal', 'expr' => 'eq', 'value' => 1],
+                    ],
+                ];
+            }
         }
 
         [$count, $items] = $this->getIndexItems($start, $limit, $filter, $orderBy, $orderByDir);
@@ -775,7 +793,8 @@ class ListController extends FormController
         } elseif (!$this->security->hasEntityAccess(
             LeadPermissions::LISTS_VIEW_OWN,
             LeadPermissions::LISTS_VIEW_OTHER,
-            $list->getCreatedBy()
+            $list->getCreatedBy(),
+            LeadPermissions::LISTS_VIEW_SAME_ROLE
         )
         ) {
             return $this->accessDenied();

@@ -39,6 +39,7 @@ class PageController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted([
             'page:pages:viewown',
+            'page:pages:viewsamerole',
             'page:pages:viewother',
             'page:pages:create',
             'page:pages:editown',
@@ -51,7 +52,7 @@ class PageController extends FormController
             'page:preference_center:viewother',
         ], 'RETURN_ARRAY');
 
-        if (!$permissions['page:pages:viewown'] && !$permissions['page:pages:viewother']) {
+        if (!$permissions['page:pages:viewown'] && !$permissions['page:pages:viewsamerole'] && !$permissions['page:pages:viewother']) {
             return $this->accessDenied();
         }
 
@@ -66,8 +67,13 @@ class PageController extends FormController
 
         $request->getSession()->set('mautic.page.filter', $search);
 
-        if (!$permissions['page:pages:viewother']) {
-            $filter['force'][] = ['column' => 'p.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+        if (isset($permissions['page:pages:viewsamerole'])) {
+            $this->addRoleBasedFilter($filter, $permissions, 'page:pages:viewother', 'page:pages:viewsamerole', 'p.createdBy');
+        } else {
+            // Fallback to original behavior if viewsamerole permission doesn't exist
+            if (!$permissions['page:pages:viewother']) {
+                $filter['force'][] = ['column' => 'p.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
+            }
         }
 
         if (!$permissions['page:preference_center:viewown'] && !$permissions['page:preference_center:viewother']) {
@@ -124,6 +130,7 @@ class PageController extends FormController
         );
 
         $count = count($pages);
+        
         if ($count && $count < ($start + 1)) {
             $lastPage  = $pageHelper->countPage($count);
             $returnUrl = $this->generateUrl('mautic_page_index', ['page' => $lastPage]);

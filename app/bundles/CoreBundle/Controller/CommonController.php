@@ -673,4 +673,44 @@ class CommonController extends AbstractController implements MauticController
     {
         return 'ASC';
     }
+
+    /**
+     * Helper method to add role-based filtering to entity lists.
+     * 
+     * @param array  $filter         The filter array to modify
+     * @param array  $permissions    The permissions array from security->isGranted()
+     * @param string $viewOtherKey   The permission key for viewing other entities (e.g., 'asset:assets:viewother')
+     * @param string $viewSameRoleKey The permission key for viewing same role entities (e.g., 'asset:assets:viewsamerole')
+     * @param string $column         The database column to filter by (e.g., 'a.createdBy')
+     */
+    protected function addRoleBasedFilter(array &$filter, array $permissions, string $viewOtherKey, string $viewSameRoleKey, string $column): void
+    {
+        if (!$permissions[$viewOtherKey]) {
+            if ($permissions[$viewSameRoleKey] && $this->user->getRole()) {
+                $roleId = $this->user->getRole()->getId();
+                $userIds = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
+                
+                if (count($userIds) > 1) {
+                    // Use orX with multiple eq expressions instead of 'in'
+                    $orConditions = [];
+                    foreach ($userIds as $userId) {
+                        $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => $userId];
+                    }
+                    // Initialize 'where' array if it doesn't exist
+                    if (!isset($filter['where'])) {
+                        $filter['where'] = [];
+                    }
+                    $filter['where'][] = ['expr' => 'orX', 'val' => $orConditions];
+                } else {
+                    // Use 'where' array instead of 'force' array for single user
+                    if (!isset($filter['where'])) {
+                        $filter['where'] = [];
+                    }
+                    $filter['where'][] = ['column' => $column, 'expr' => 'eq', 'value' => $userIds[0] ?? $this->user->getId()];
+                }
+            } else {
+                $filter['force'][] = ['column' => $column, 'expr' => 'eq', 'value' => $this->user->getId()];
+            }
+        }
+    }
 }

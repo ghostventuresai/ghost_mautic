@@ -53,6 +53,7 @@ class EmailController extends FormController
         $permissions = $this->security->isGranted(
             [
                 'email:emails:viewown',
+                'email:emails:viewsamerole',
                 'email:emails:viewother',
                 'email:emails:create',
                 'email:emails:editown',
@@ -65,7 +66,7 @@ class EmailController extends FormController
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['email:emails:viewown'] && !$permissions['email:emails:viewother']) {
+        if (!$permissions['email:emails:viewown'] && !$permissions['email:emails:viewsamerole'] && !$permissions['email:emails:viewother']) {
             return $this->accessDenied();
         }
 
@@ -100,10 +101,7 @@ class EmailController extends FormController
                 ['column' => 'e.translationParent', 'expr' => 'isNull'],
             ],
         ];
-        if (!$permissions['email:emails:viewother']) {
-            $filter['force'][] =
-                ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
-        }
+        $this->addRoleBasedFilter($filter, $permissions, 'email:emails:viewother', 'email:emails:viewsamerole', 'e.createdBy');
 
         // retrieve a list of Lead Lists
         $leadListModel = $this->getModel('lead.list');
