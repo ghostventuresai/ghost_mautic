@@ -351,19 +351,19 @@ class CorePermissions implements ResetInterface
             $sameRole = $sameRolePermission;
         }
 
-        $ownerId     = (int) $ownerId;
         $currentUser = $this->userHelper->getUser();
+        $ownerIdInt  = ($ownerParam instanceof User) ? (int) $ownerParam->getId() : (int) $ownerParam;
 
-        if (0 === $ownerId) {
+        if (0 === $ownerIdInt) {
             // Owner unknown: only 'other' should allow access. Same-role needs an owner context.
             return $other;
         }
 
-        if ($own && (int) $currentUser->getId() === $ownerId) {
+        if ($own && (int) $currentUser->getId() === $ownerIdInt) {
             return true;
         }
 
-        if ($other && (int) $currentUser->getId() !== $ownerId) {
+        if ($other && (int) $currentUser->getId() !== $ownerIdInt) {
             return true;
         }
 
@@ -371,8 +371,8 @@ class CorePermissions implements ResetInterface
             $ownerUser = null;
             if ($ownerParam instanceof User) {
                 $ownerUser = $ownerParam;
-            } elseif ($ownerId) {
-                $ownerUser = $this->userRepository->find((int) $ownerId);
+            } elseif ($ownerIdInt) {
+                $ownerUser = $this->userRepository->find($ownerIdInt);
             }
 
             if ($ownerUser instanceof User && $ownerUser->getRole() && $currentUser->getRole() && $ownerUser->getRole()->getId() === $currentUser->getRole()->getId()) {

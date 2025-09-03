@@ -1773,14 +1773,28 @@ class CommonRepository extends ServiceEntityRepository
     private function convertOrmPropertiesToColumns(array &$filters, array $properties): void
     {
         foreach ($filters as &$f) {
-            $key   = (isset($f['col'])) ? 'col' : 'column';
-            $col   = $f[$key];
-            $alias = '';
-            if (str_contains($col, '.')) {
-                [$alias, $col] = explode('.', $col);
+            if (isset($f['expr']) && in_array($f['expr'], ['andX', 'orX'], true)) {
+                if (isset($f['val']) && is_array($f['val'])) {
+                    $this->convertOrmPropertiesToColumns($f['val'], $properties);
+                }
+                continue;
             }
 
-            if (in_array($col, $properties)) {
+            if (isset($f['col'])) {
+                $key = 'col';
+            } elseif (isset($f['column'])) {
+                $key = 'column';
+            } else {
+                continue;
+            }
+
+            $col   = $f[$key];
+            $alias = '';
+            if (is_string($col) && str_contains($col, '.')) {
+                [$alias, $col] = explode('.', $col, 2);
+            }
+
+            if (in_array($col, $properties, true)) {
                 $col = preg_replace('/(?<=\\w)(?=[A-Z])/', '_$1', $col);
                 $col = strtolower($col);
             }

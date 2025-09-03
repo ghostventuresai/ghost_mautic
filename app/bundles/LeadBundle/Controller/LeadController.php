@@ -74,21 +74,20 @@ class LeadController extends FormController
     ) {
         // set some permissions
         $permissions = $this->security->isGranted(
-            [
-                'lead:leads:viewown',
-                'lead:leads:viewother',
-                'lead:leads:create',
-                'lead:leads:editown',
-                'lead:leads:editother',
-                'lead:leads:deleteown',
-                'lead:leads:deleteother',
-                'lead:imports:view',
-                'lead:imports:create',
-            ],
-            'RETURN_ARRAY'
+            array_merge(
+                $this->getStandardPermissionKeys('lead:leads', false),
+                ['lead:imports:view', 'lead:imports:create']
+            ),
+            'RETURN_ARRAY',
+            null,
+            true
         );
 
-        if (!$permissions['lead:leads:viewown'] && !$permissions['lead:leads:viewother']) {
+        if (
+            !$permissions['lead:leads:viewown']
+            && (empty($permissions['lead:leads:viewsamerole']) || !$permissions['lead:leads:viewsamerole'])
+            && !$permissions['lead:leads:viewother']
+        ) {
             return $this->accessDenied();
         }
 
@@ -132,7 +131,11 @@ class LeadController extends FormController
         }
 
         if (!$permissions['lead:leads:viewother']) {
-            $filter['force'] .= " $mine";
+            if (!empty($permissions['lead:leads:viewsamerole']) && $permissions['lead:leads:viewsamerole'] && $this->user->getRole()) {
+                $this->addRoleBasedFilter($filter, $permissions, 'lead:leads:viewother', 'lead:leads:viewsamerole', 'l.owner_id');
+            } else {
+                $filter['force'] .= " $mine";
+            }
         }
 
         $results = $model->getEntities([
