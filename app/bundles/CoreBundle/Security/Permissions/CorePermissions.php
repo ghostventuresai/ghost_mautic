@@ -317,13 +317,8 @@ class CorePermissions implements ResetInterface
             return false;
         }
 
-        $ownerUser = null;
-        if ($ownerId instanceof User) {
-            $ownerUser = $ownerId;
-            $ownerId   = $ownerUser->getId();
-        } elseif ($ownerId) {
-            $ownerUser = $this->userRepository->find((int) $ownerId);
-        }
+        // Preserve original parameter for potential lazy owner lookup later
+        $ownerParam = $ownerId;
 
         if (!is_bool($ownPermission) && !is_bool($otherPermission)) {
             $permissions = $this->isGranted(
@@ -371,8 +366,17 @@ class CorePermissions implements ResetInterface
             return true;
         }
 
-        if ($sameRole && $ownerUser instanceof User && $ownerUser->getRole() && $currentUser->getRole() && $ownerUser->getRole()->getId() === $currentUser->getRole()->getId()) {
-            return true;
+        if ($sameRole) {
+            $ownerUser = null;
+            if ($ownerParam instanceof User) {
+                $ownerUser = $ownerParam;
+            } elseif ($ownerId) {
+                $ownerUser = $this->userRepository->find((int) $ownerId);
+            }
+
+            if ($ownerUser instanceof User && $ownerUser->getRole() && $currentUser->getRole() && $ownerUser->getRole()->getId() === $currentUser->getRole()->getId()) {
+                return true;
+            }
         }
 
         return false;

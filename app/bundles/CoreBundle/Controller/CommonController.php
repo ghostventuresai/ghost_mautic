@@ -688,7 +688,12 @@ class CommonController extends AbstractController implements MauticController
         if (!$permissions[$viewOtherKey]) {
             if ($permissions[$viewSameRoleKey] && $this->user->getRole()) {
                 $roleId = $this->user->getRole()->getId();
-                $userIds = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
+                // Cache role lookups within the request to avoid repeated queries
+                static $roleUserIdsCache = [];
+                if (!array_key_exists($roleId, $roleUserIdsCache)) {
+                    $roleUserIdsCache[$roleId] = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
+                }
+                $userIds = $roleUserIdsCache[$roleId];
                 
                 if (count($userIds) > 1) {
                     // Use orX with multiple eq expressions instead of 'in'
