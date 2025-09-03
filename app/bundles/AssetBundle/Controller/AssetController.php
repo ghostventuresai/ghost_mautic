@@ -24,7 +24,9 @@ class AssetController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted(
             $this->getStandardPermissionKeys('asset:assets'),
-            'RETURN_ARRAY'
+            'RETURN_ARRAY',
+            null,
+            true
         );
 
         if (!$permissions['asset:assets:viewown'] && !$permissions['asset:assets:viewsamerole'] && !$permissions['asset:assets:viewother']) {
@@ -44,7 +46,7 @@ class AssetController extends FormController
 
         $filter = ['string' => $search, 'force' => []];
 
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'asset:assets:viewother', 'asset:assets:viewsamerole', 'a.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, 'asset:assets:viewother', 'asset:assets:viewsamerole', 'a.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.asset.orderby', 'a.dateModified');
         $orderByDir = $request->getSession()->get('mautic.asset.orderbydir', $this->getDefaultOrderDirection());
@@ -165,7 +167,7 @@ class AssetController extends FormController
             'viewParameters' => [
                 'activeAsset' => $activeAsset,
                 'tmpl'        => $tmpl,
-                'permissions' => $this->security->isGranted($this->getStandardPermissionKeys('asset:assets'), 'RETURN_ARRAY'),
+                'permissions' => $this->security->isGranted($this->getStandardPermissionKeys('asset:assets'), 'RETURN_ARRAY', null, true),
                 'stats' => [
                     'downloads' => [
                         'total'     => $activeAsset->getDownloadCount(),

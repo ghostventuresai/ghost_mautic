@@ -30,7 +30,7 @@ class MobileNotificationController extends FormController
         $model = $this->getModel('notification');
 
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('notification:mobile_notifications'), 'RETURN_ARRAY');
+        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('notification:mobile_notifications'), 'RETURN_ARRAY', null, true);
 
         if (!$permissions['notification:mobile_notifications:viewown'] && !$permissions['notification:mobile_notifications:viewsamerole'] && !$permissions['notification:mobile_notifications:viewother']) {
             return $this->accessDenied();
@@ -59,7 +59,7 @@ class MobileNotificationController extends FormController
             ],
         ];
 
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'notification:mobile_notifications:viewother', 'notification:mobile_notifications:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, 'notification:mobile_notifications:viewother', 'notification:mobile_notifications:viewsamerole', 'e.createdBy');
 
         $orderBy    = $session->get('mautic.mobile_notification.orderby', 'e.name');
         $orderByDir = $session->get('mautic.mobile_notification.orderbydir', 'DESC');

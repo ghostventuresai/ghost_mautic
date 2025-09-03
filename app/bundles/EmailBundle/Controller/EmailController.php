@@ -50,7 +50,7 @@ class EmailController extends FormController
     {
         $isDraftEnabled = $emailConfig->isDraftEnabled();
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('email:emails'), 'RETURN_ARRAY');
+        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('email:emails'), 'RETURN_ARRAY', null, true);
 
         if (!$permissions['email:emails:viewown'] && !$permissions['email:emails:viewsamerole'] && !$permissions['email:emails:viewother']) {
             return $this->accessDenied();
@@ -87,7 +87,7 @@ class EmailController extends FormController
                 ['column' => 'e.translationParent', 'expr' => 'isNull'],
             ],
         ];
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'email:emails:viewother', 'email:emails:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, 'email:emails:viewother', 'email:emails:viewsamerole', 'e.createdBy');
 
         // retrieve a list of Lead Lists
         $leadListModel = $this->getModel('lead.list');

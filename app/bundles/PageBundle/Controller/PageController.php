@@ -42,7 +42,9 @@ class PageController extends FormController
                 $this->getStandardPermissionKeys('page:pages'),
                 ['page:preference_center:viewown', 'page:preference_center:viewother']
             ),
-            'RETURN_ARRAY'
+            'RETURN_ARRAY',
+            null,
+            true
         );
 
         if (!$permissions['page:pages:viewown'] && !$permissions['page:pages:viewsamerole'] && !$permissions['page:pages:viewother']) {
@@ -60,7 +62,7 @@ class PageController extends FormController
 
         $request->getSession()->set('mautic.page.filter', $search);
 
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'page:pages:viewother', 'page:pages:viewsamerole', 'p.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, 'page:pages:viewother', 'page:pages:viewsamerole', 'p.createdBy');
 
         if (!$permissions['page:preference_center:viewown'] && !$permissions['page:preference_center:viewother']) {
             $filter['where'][] = [

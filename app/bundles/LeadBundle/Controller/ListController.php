@@ -91,7 +91,7 @@ class ListController extends FormController
 
         if (!$permissions[LeadPermissions::LISTS_VIEW_OTHER]) {
             $tableAlias = $model->getRepository()->getTableAlias();
-            $this->addRoleBasedFilterAdvanced(
+            $this->addRoleBasedFilter(
                 $filter,
                 $permissions,
                 LeadPermissions::LISTS_VIEW_OTHER,

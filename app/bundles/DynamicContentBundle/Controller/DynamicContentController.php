@@ -17,7 +17,7 @@ class DynamicContentController extends FormController
 {
     protected function getPermissions(): array
     {
-        return (array) $this->security->isGranted($this->getStandardPermissionKeys('dynamiccontent:dynamiccontents'), 'RETURN_ARRAY');
+        return (array) $this->security->isGranted($this->getStandardPermissionKeys('dynamiccontent:dynamiccontents'), 'RETURN_ARRAY', null, true);
     }
 
     public function indexAction(Request $request, $page = 1)
@@ -50,7 +50,7 @@ class DynamicContentController extends FormController
             ],
         ];
 
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'dynamiccontent:dynamiccontents:viewother', 'dynamiccontent:dynamiccontents:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, 'dynamiccontent:dynamiccontents:viewother', 'dynamiccontent:dynamiccontents:viewsamerole', 'e.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.dynamicContent.orderby', 'e.name');
         $orderByDir = $request->getSession()->get('mautic.dynamicContent.orderbydir', 'DESC');

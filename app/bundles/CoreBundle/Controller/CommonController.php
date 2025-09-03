@@ -675,56 +675,13 @@ class CommonController extends AbstractController implements MauticController
     }
 
     /**
-     * Helper method to add role-based filtering to entity lists.
-     * 
-     * @param array  $filter         The filter array to modify
-     * @param array  $permissions    The permissions array from security->isGranted()
-     * @param string $viewOtherKey   The permission key for viewing other entities (e.g., 'asset:assets:viewother')
-     * @param string $viewSameRoleKey The permission key for viewing same role entities (e.g., 'asset:assets:viewsamerole')
-     * @param string $column         The database column to filter by (e.g., 'a.createdBy')
+     * Helper: add role-based filtering to entity lists.
+     * - If view-other is granted, does nothing.
+     * - Else if view-same-role is granted, limits to users of the current role.
+     * - Else limits to current user.
+     * Always writes into 'where' so role constraints are not ignored when other where clauses exist.
      */
-    protected function addRoleBasedFilter(array &$filter, array $permissions, string $viewOtherKey, string $viewSameRoleKey, string $column): void
-    {
-        if (!$permissions[$viewOtherKey]) {
-            if ($permissions[$viewSameRoleKey] && $this->user->getRole()) {
-                $roleId = $this->user->getRole()->getId();
-                // Cache role lookups within the request to avoid repeated queries
-                static $roleUserIdsCache = [];
-                if (!array_key_exists($roleId, $roleUserIdsCache)) {
-                    $roleUserIdsCache[$roleId] = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
-                }
-                $userIds = $roleUserIdsCache[$roleId];
-                
-                if (count($userIds) > 1) {
-                    // Use orX with multiple eq expressions instead of 'in'
-                    $orConditions = [];
-                    foreach ($userIds as $userId) {
-                        $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => $userId];
-                    }
-                    // Initialize 'where' array if it doesn't exist
-                    if (!isset($filter['where'])) {
-                        $filter['where'] = [];
-                    }
-                    $filter['where'][] = ['expr' => 'orX', 'val' => $orConditions];
-                } else {
-                    // Use 'where' array instead of 'force' array for single user
-                    if (!isset($filter['where'])) {
-                        $filter['where'] = [];
-                    }
-                    $filter['where'][] = ['column' => $column, 'expr' => 'eq', 'value' => $userIds[0] ?? $this->user->getId()];
-                }
-            } else {
-                $filter['force'][] = ['column' => $column, 'expr' => 'eq', 'value' => $this->user->getId()];
-            }
-        }
-    }
-
-    /**
-     * Helper: add role-based filtering with extras and IN optimization.
-     * See addRoleBasedFilter() for behavior; this variant supports extra OR conditions and
-     * falls back gracefully if the same-role key is missing.
-     */
-    protected function addRoleBasedFilterAdvanced(array &$filter, array $permissions, string $viewOtherKey, ?string $viewSameRoleKey, string $column, array $extraOrConditions = []): void
+    protected function addRoleBasedFilter(array &$filter, array $permissions, string $viewOtherKey, ?string $viewSameRoleKey, string $column, array $extraOrConditions = []): void
     {
         $hasViewOther = !empty($permissions[$viewOtherKey]);
         if ($hasViewOther) {
@@ -749,25 +706,26 @@ class CommonController extends AbstractController implements MauticController
             }
         }
 
-        if ($extraOrConditions) {
-            $orConditions = [];
-            if (count($targetUserIds) > 1) {
-                foreach ($targetUserIds as $userId) {
-                    $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => $userId];
-                }
-            } else {
-                $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => reset($targetUserIds)];
+        $orConditions = [];
+        if (count($targetUserIds) > 1) {
+            foreach ($targetUserIds as $userId) {
+                $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => $userId];
             }
+        } else {
+            $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => reset($targetUserIds)];
+        }
+        if ($extraOrConditions) {
             $orConditions = array_merge($orConditions, $extraOrConditions);
-            $filter['where'][] = ['expr' => 'orX', 'val' => $orConditions];
-
-            return;
         }
 
-        if (count($targetUserIds) > 1) {
-            $filter['force'][] = ['column' => $column, 'expr' => 'in', 'value' => $targetUserIds];
+        if (!isset($filter['where'])) {
+            $filter['where'] = [];
+        }
+
+        if (count($orConditions) === 1) {
+            $filter['where'][] = $orConditions[0];
         } else {
-            $filter['force'][] = ['column' => $column, 'expr' => 'eq', 'value' => reset($targetUserIds)];
+            $filter['where'][] = ['expr' => 'orX', 'val' => $orConditions];
         }
     }
 
@@ -781,6 +739,11 @@ class CommonController extends AbstractController implements MauticController
             $base.':viewsamerole',
             $base.':viewother',
             $base.':create',
+            // aggregate keys used by templates
+            $base.':edit',
+            $base.':delete',
+            $base.':publish',
+            // scoped keys
             $base.':editown',
             $base.':editsamerole',
             $base.':editother',

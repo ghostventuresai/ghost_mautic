@@ -30,7 +30,7 @@ class SmsController extends FormController
         $model = $this->getModel('sms');
 
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('sms:smses'), 'RETURN_ARRAY');
+        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('sms:smses'), 'RETURN_ARRAY', null, true);
 
         if (!$permissions['sms:smses:viewown'] && !$permissions['sms:smses:viewsamerole'] && !$permissions['sms:smses:viewother']) {
             return $this->accessDenied();
@@ -52,7 +52,7 @@ class SmsController extends FormController
 
         $filter = ['string' => $search];
 
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'sms:smses:viewother', 'sms:smses:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, 'sms:smses:viewother', 'sms:smses:viewsamerole', 'e.createdBy');
 
         $orderBy    = $session->get('mautic.sms.orderby', 'e.name');
         $orderByDir = $session->get('mautic.sms.orderbydir', $this->getDefaultOrderDirection());

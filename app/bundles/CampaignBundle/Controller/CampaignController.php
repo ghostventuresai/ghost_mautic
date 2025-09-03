@@ -451,7 +451,7 @@ class CampaignController extends AbstractStandardFormController
 
         $model = $this->getModel('campaign');
 
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', 'c.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', 'c.createdBy');
 
         $orderBy    = $session->get('mautic.campaign.orderby', 'c.dateModified');
         $orderByDir = $session->get('mautic.campaign.orderbydir', $this->getDefaultOrderDirection());

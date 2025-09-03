@@ -822,7 +822,7 @@ abstract class AbstractStandardFormController extends AbstractFormController
         $model = $this->getModel($this->getModelName());
         $repo  = $model->getRepository();
 
-        $this->addRoleBasedFilterAdvanced($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', $repo->getTableAlias().'.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', $repo->getTableAlias().'.createdBy');
 
         $orderBy    = $session->get('mautic.'.$this->getSessionBase().'.orderby', $repo->getTableAlias().'.'.$this->getDefaultOrderColumn());
         $orderByDir = $session->get('mautic.'.$this->getSessionBase().'.orderbydir', $this->getDefaultOrderDirection());
