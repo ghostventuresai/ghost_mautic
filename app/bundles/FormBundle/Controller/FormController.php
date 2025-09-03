@@ -59,21 +59,7 @@ class FormController extends CommonFormController
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, $page = 1)
     {
         // set some permissions
-        $permissions = $this->security->isGranted(
-            [
-                'form:forms:viewown',
-                'form:forms:viewsamerole',
-                'form:forms:viewother',
-                'form:forms:create',
-                'form:forms:editown',
-                'form:forms:editother',
-                'form:forms:deleteown',
-                'form:forms:deleteother',
-                'form:forms:publishown',
-                'form:forms:publishother',
-            ],
-            'RETURN_ARRAY'
-        );
+        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('form:forms'), 'RETURN_ARRAY');
 
         if (!$permissions['form:forms:viewown'] && !$permissions['form:forms:viewsamerole'] && !$permissions['form:forms:viewother']) {
             return $this->accessDenied();
@@ -90,7 +76,7 @@ class FormController extends CommonFormController
         $filter     = ['string' => $search, 'force' => []];
         $session->set('mautic.form.filter', $search);
 
-        $this->addRoleBasedFilter($filter, $permissions, 'form:forms:viewother', 'form:forms:viewsamerole', 'f.createdBy');
+        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'form:forms:viewother', 'form:forms:viewsamerole', 'f.createdBy');
 
         $orderBy    = $session->get('mautic.form.orderby', 'f.dateModified');
         $orderByDir = $session->get('mautic.form.orderbydir', $this->getDefaultOrderDirection());

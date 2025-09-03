@@ -718,4 +718,83 @@ class CommonController extends AbstractController implements MauticController
             }
         }
     }
+
+    /**
+     * Helper: add role-based filtering with extras and IN optimization.
+     * See addRoleBasedFilter() for behavior; this variant supports extra OR conditions and
+     * falls back gracefully if the same-role key is missing.
+     */
+    protected function addRoleBasedFilterAdvanced(array &$filter, array $permissions, string $viewOtherKey, ?string $viewSameRoleKey, string $column, array $extraOrConditions = []): void
+    {
+        $hasViewOther = !empty($permissions[$viewOtherKey]);
+        if ($hasViewOther) {
+            return;
+        }
+
+        $canViewSameRole = false;
+        if ($viewSameRoleKey && isset($permissions[$viewSameRoleKey]) && $permissions[$viewSameRoleKey] && $this->user->getRole()) {
+            $canViewSameRole = true;
+        }
+
+        $targetUserIds = [$this->user->getId()];
+        if ($canViewSameRole) {
+            $roleId = $this->user->getRole()->getId();
+            static $roleUserIdsCache = [];
+            if (!array_key_exists($roleId, $roleUserIdsCache)) {
+                $roleUserIdsCache[$roleId] = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
+            }
+            $ids = $roleUserIdsCache[$roleId] ?: [];
+            if ($ids) {
+                $targetUserIds = $ids;
+            }
+        }
+
+        if ($extraOrConditions) {
+            $orConditions = [];
+            if (count($targetUserIds) > 1) {
+                foreach ($targetUserIds as $userId) {
+                    $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => $userId];
+                }
+            } else {
+                $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => reset($targetUserIds)];
+            }
+            $orConditions = array_merge($orConditions, $extraOrConditions);
+            $filter['where'][] = ['expr' => 'orX', 'val' => $orConditions];
+
+            return;
+        }
+
+        if (count($targetUserIds) > 1) {
+            $filter['force'][] = ['column' => $column, 'expr' => 'in', 'value' => $targetUserIds];
+        } else {
+            $filter['force'][] = ['column' => $column, 'expr' => 'eq', 'value' => reset($targetUserIds)];
+        }
+    }
+
+    /**
+     * Helper: build standard permission keys for a resource base.
+     */
+    protected function getStandardPermissionKeys(string $base, bool $includePublish = true): array
+    {
+        $keys = [
+            $base.':viewown',
+            $base.':viewsamerole',
+            $base.':viewother',
+            $base.':create',
+            $base.':editown',
+            $base.':editsamerole',
+            $base.':editother',
+            $base.':deleteown',
+            $base.':deletesamerole',
+            $base.':deleteother',
+        ];
+
+        if ($includePublish) {
+            $keys[] = $base.':publishown';
+            $keys[] = $base.':publishsamerole';
+            $keys[] = $base.':publishother';
+        }
+
+        return $keys;
+    }
 }

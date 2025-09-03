@@ -33,21 +33,7 @@ class ReportController extends FormController
         $model = $this->getModel('report');
 
         // set some permissions
-        $permissions = $this->security->isGranted(
-            [
-                'report:reports:viewown',
-                'report:reports:viewsamerole',
-                'report:reports:viewother',
-                'report:reports:create',
-                'report:reports:editown',
-                'report:reports:editother',
-                'report:reports:deleteown',
-                'report:reports:deleteother',
-                'report:reports:publishown',
-                'report:reports:publishother',
-            ],
-            'RETURN_ARRAY'
-        );
+        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('report:reports'), 'RETURN_ARRAY');
 
         if (!$permissions['report:reports:viewown'] && !$permissions['report:reports:viewsamerole'] && !$permissions['report:reports:viewother']) {
             return $this->accessDenied();
@@ -63,7 +49,7 @@ class ReportController extends FormController
         $filter = ['string' => $search, 'force' => []];
         $request->getSession()->set('mautic.report.filter', $search);
 
-        $this->addRoleBasedFilter($filter, $permissions, 'report:reports:viewother', 'report:reports:viewsamerole', 'r.createdBy');
+        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'report:reports:viewother', 'report:reports:viewsamerole', 'r.createdBy');
 
         if (!$this->security->isAdmin()) {
             $filter['force'][] = ['column' => 'r.source', 'expr' => 'neq', 'value' => ReportSubscriber::CONTEXT_AUDIT_LOG];

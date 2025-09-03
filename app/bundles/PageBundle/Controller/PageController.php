@@ -37,20 +37,13 @@ class PageController extends FormController
     public function indexAction(Request $request, PageConfig $pageConfig, PageHelperFactoryInterface $pageHelperFactory, PageModel $model, $page = 1)
     {
         // set some permissions
-        $permissions = $this->security->isGranted([
-            'page:pages:viewown',
-            'page:pages:viewsamerole',
-            'page:pages:viewother',
-            'page:pages:create',
-            'page:pages:editown',
-            'page:pages:editother',
-            'page:pages:deleteown',
-            'page:pages:deleteother',
-            'page:pages:publishown',
-            'page:pages:publishother',
-            'page:preference_center:viewown',
-            'page:preference_center:viewother',
-        ], 'RETURN_ARRAY');
+        $permissions = $this->security->isGranted(
+            array_merge(
+                $this->getStandardPermissionKeys('page:pages'),
+                ['page:preference_center:viewown', 'page:preference_center:viewother']
+            ),
+            'RETURN_ARRAY'
+        );
 
         if (!$permissions['page:pages:viewown'] && !$permissions['page:pages:viewsamerole'] && !$permissions['page:pages:viewother']) {
             return $this->accessDenied();
@@ -67,14 +60,7 @@ class PageController extends FormController
 
         $request->getSession()->set('mautic.page.filter', $search);
 
-        if (isset($permissions['page:pages:viewsamerole'])) {
-            $this->addRoleBasedFilter($filter, $permissions, 'page:pages:viewother', 'page:pages:viewsamerole', 'p.createdBy');
-        } else {
-            // Fallback to original behavior if viewsamerole permission doesn't exist
-            if (!$permissions['page:pages:viewother']) {
-                $filter['force'][] = ['column' => 'p.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
-            }
-        }
+        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'page:pages:viewother', 'page:pages:viewsamerole', 'p.createdBy');
 
         if (!$permissions['page:preference_center:viewown'] && !$permissions['page:preference_center:viewother']) {
             $filter['where'][] = [

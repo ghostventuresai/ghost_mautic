@@ -22,18 +22,10 @@ class AssetController extends FormController
     public function indexAction(Request $request, CoreParametersHelper $parametersHelper, AssetModel $assetModel, int $page = 1)
     {
         // set some permissions
-        $permissions = $this->security->isGranted([
-            'asset:assets:viewown',
-            'asset:assets:viewsamerole',
-            'asset:assets:viewother',
-            'asset:assets:create',
-            'asset:assets:editown',
-            'asset:assets:editother',
-            'asset:assets:deleteown',
-            'asset:assets:deleteother',
-            'asset:assets:publishown',
-            'asset:assets:publishother',
-        ], 'RETURN_ARRAY');
+        $permissions = $this->security->isGranted(
+            $this->getStandardPermissionKeys('asset:assets'),
+            'RETURN_ARRAY'
+        );
 
         if (!$permissions['asset:assets:viewown'] && !$permissions['asset:assets:viewsamerole'] && !$permissions['asset:assets:viewother']) {
             return $this->accessDenied();
@@ -52,7 +44,7 @@ class AssetController extends FormController
 
         $filter = ['string' => $search, 'force' => []];
 
-        $this->addRoleBasedFilter($filter, $permissions, 'asset:assets:viewother', 'asset:assets:viewsamerole', 'a.createdBy');
+        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'asset:assets:viewother', 'asset:assets:viewsamerole', 'a.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.asset.orderby', 'a.dateModified');
         $orderByDir = $request->getSession()->get('mautic.asset.orderbydir', $this->getDefaultOrderDirection());
@@ -173,21 +165,7 @@ class AssetController extends FormController
             'viewParameters' => [
                 'activeAsset' => $activeAsset,
                 'tmpl'        => $tmpl,
-                'permissions' => $this->security->isGranted([
-                    'asset:assets:viewown',
-                    'asset:assets:viewsamerole',
-                    'asset:assets:viewother',
-                    'asset:assets:create',
-                    'asset:assets:editown',
-                    'asset:assets:editsamerole',
-                    'asset:assets:editother',
-                    'asset:assets:deleteown',
-                    'asset:assets:deletesamerole',
-                    'asset:assets:deleteother',
-                    'asset:assets:publishown',
-                    'asset:assets:publishsamerole',
-                    'asset:assets:publishother',
-                ], 'RETURN_ARRAY'),
+                'permissions' => $this->security->isGranted($this->getStandardPermissionKeys('asset:assets'), 'RETURN_ARRAY'),
                 'stats' => [
                     'downloads' => [
                         'total'     => $activeAsset->getDownloadCount(),

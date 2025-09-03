@@ -30,21 +30,7 @@ class MobileNotificationController extends FormController
         $model = $this->getModel('notification');
 
         // set some permissions
-        $permissions = $this->security->isGranted(
-            [
-                'notification:mobile_notifications:viewown',
-                'notification:mobile_notifications:viewsamerole',
-                'notification:mobile_notifications:viewother',
-                'notification:mobile_notifications:create',
-                'notification:mobile_notifications:editown',
-                'notification:mobile_notifications:editother',
-                'notification:mobile_notifications:deleteown',
-                'notification:mobile_notifications:deleteother',
-                'notification:mobile_notifications:publishown',
-                'notification:mobile_notifications:publishother',
-            ],
-            'RETURN_ARRAY'
-        );
+        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('notification:mobile_notifications'), 'RETURN_ARRAY');
 
         if (!$permissions['notification:mobile_notifications:viewown'] && !$permissions['notification:mobile_notifications:viewsamerole'] && !$permissions['notification:mobile_notifications:viewother']) {
             return $this->accessDenied();
@@ -73,14 +59,7 @@ class MobileNotificationController extends FormController
             ],
         ];
 
-        if (isset($permissions['notification:mobile_notifications:viewsamerole'])) {
-            $this->addRoleBasedFilter($filter, $permissions, 'notification:mobile_notifications:viewother', 'notification:mobile_notifications:viewsamerole', 'e.createdBy');
-        } else {
-            // Fallback to original behavior if viewsamerole permission doesn't exist
-            if (!$permissions['notification:mobile_notifications:viewother']) {
-                $filter['force'][] = ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
-            }
-        }
+        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'notification:mobile_notifications:viewother', 'notification:mobile_notifications:viewsamerole', 'e.createdBy');
 
         $orderBy    = $session->get('mautic.mobile_notification.orderby', 'e.name');
         $orderByDir = $session->get('mautic.mobile_notification.orderbydir', 'DESC');

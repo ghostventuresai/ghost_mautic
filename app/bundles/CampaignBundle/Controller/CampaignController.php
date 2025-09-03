@@ -418,19 +418,7 @@ class CampaignController extends AbstractStandardFormController
         $permissions = $this->security->isGranted(
             [
                 'campaign:campaigns:view',
-                'campaign:campaigns:viewown',
-                'campaign:campaigns:viewsamerole',
-                'campaign:campaigns:viewother',
-                'campaign:campaigns:create',
-                'campaign:campaigns:edit',
-                'campaign:campaigns:editown',
-                'campaign:campaigns:editother',
-                'campaign:campaigns:delete',
-                'campaign:campaigns:deleteown',
-                'campaign:campaigns:deleteother',
-                'campaign:campaigns:publish',
-                'campaign:campaigns:publishown',
-                'campaign:campaigns:publishother',
+                ...$this->getStandardPermissionKeys('campaign:campaigns'),
                 'campaign:imports:view',
                 'campaign:imports:create',
             ],
@@ -463,14 +451,7 @@ class CampaignController extends AbstractStandardFormController
 
         $model = $this->getModel('campaign');
 
-        if (isset($permissions[$this->getPermissionBase().':viewsamerole'])) {
-            $this->addRoleBasedFilter($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', 'c.createdBy');
-        } else {
-            // Fallback to original behavior if viewsamerole permission doesn't exist
-            if (!$permissions[$this->getPermissionBase().':viewother']) {
-                $filter['force'][] = ['column' => 'c.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
-            }
-        }
+        $this->addRoleBasedFilterAdvanced($filter, $permissions, $this->getPermissionBase().':viewother', $this->getPermissionBase().':viewsamerole', 'c.createdBy');
 
         $orderBy    = $session->get('mautic.campaign.orderby', 'c.dateModified');
         $orderByDir = $session->get('mautic.campaign.orderbydir', $this->getDefaultOrderDirection());

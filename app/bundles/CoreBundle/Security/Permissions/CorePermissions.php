@@ -355,7 +355,8 @@ class CorePermissions implements ResetInterface
         $currentUser = $this->userHelper->getUser();
 
         if (0 === $ownerId) {
-            return $other || $sameRole;
+            // Owner unknown: only 'other' should allow access. Same-role needs an owner context.
+            return $other;
         }
 
         if ($own && (int) $currentUser->getId() === $ownerId) {

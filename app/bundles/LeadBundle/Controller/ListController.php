@@ -91,30 +91,16 @@ class ListController extends FormController
 
         if (!$permissions[LeadPermissions::LISTS_VIEW_OTHER]) {
             $tableAlias = $model->getRepository()->getTableAlias();
-            
-            if ($permissions[LeadPermissions::LISTS_VIEW_SAME_ROLE] && $this->user->getRole()) {
-                $roleId = $this->user->getRole()->getId();
-                $userIds = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
-                
-                $orConditions = [];
-                foreach ($userIds as $userId) {
-                    $orConditions[] = ['column' => $tableAlias.'.createdBy', 'expr' => 'eq', 'value' => $userId];
-                }
-                $orConditions[] = ['column' => $tableAlias.'.isGlobal', 'expr' => 'eq', 'value' => 1];
-                
-                $filter['where'][] = [
-                    'expr' => 'orX',
-                    'val'  => $orConditions,
-                ];
-            } else {
-                $filter['where'][] = [
-                    'expr' => 'orX',
-                    'val'  => [
-                        ['column' => $tableAlias.'.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()],
-                        ['column' => $tableAlias.'.isGlobal', 'expr' => 'eq', 'value' => 1],
-                    ],
-                ];
-            }
+            $this->addRoleBasedFilterAdvanced(
+                $filter,
+                $permissions,
+                LeadPermissions::LISTS_VIEW_OTHER,
+                LeadPermissions::LISTS_VIEW_SAME_ROLE,
+                $tableAlias.'.createdBy',
+                [
+                    ['column' => $tableAlias.'.isGlobal', 'expr' => 'eq', 'value' => 1],
+                ]
+            );
         }
 
         [$count, $items] = $this->getIndexItems($start, $limit, $filter, $orderBy, $orderByDir);

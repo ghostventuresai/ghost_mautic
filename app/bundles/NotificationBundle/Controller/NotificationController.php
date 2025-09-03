@@ -30,21 +30,7 @@ class NotificationController extends AbstractFormController
         $model = $this->getModel('notification');
 
         // set some permissions
-        $permissions = $this->security->isGranted(
-            [
-                'notification:notifications:viewown',
-                'notification:notifications:viewsamerole',
-                'notification:notifications:viewother',
-                'notification:notifications:create',
-                'notification:notifications:editown',
-                'notification:notifications:editother',
-                'notification:notifications:deleteown',
-                'notification:notifications:deleteother',
-                'notification:notifications:publishown',
-                'notification:notifications:publishother',
-            ],
-            'RETURN_ARRAY'
-        );
+        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('notification:notifications'), 'RETURN_ARRAY');
 
         if (!$permissions['notification:notifications:viewown'] && !$permissions['notification:notifications:viewsamerole'] && !$permissions['notification:notifications:viewother']) {
             return $this->accessDenied();
@@ -76,14 +62,7 @@ class NotificationController extends AbstractFormController
             ],
         ];
 
-        if (isset($permissions['notification:notifications:viewsamerole'])) {
-            $this->addRoleBasedFilter($filter, $permissions, 'notification:notifications:viewother', 'notification:notifications:viewsamerole', 'e.createdBy');
-        } else {
-            // Fallback to original behavior if viewsamerole permission doesn't exist
-            if (!$permissions['notification:notifications:viewother']) {
-                $filter['force'][] = ['column' => 'e.createdBy', 'expr' => 'eq', 'value' => $this->user->getId()];
-            }
-        }
+        $this->addRoleBasedFilterAdvanced($filter, $permissions, 'notification:notifications:viewother', 'notification:notifications:viewsamerole', 'e.createdBy');
 
         $orderBy    = $session->get('mautic.notification.orderby', 'e.name');
         $orderByDir = $session->get('mautic.notification.orderbydir', 'DESC');
