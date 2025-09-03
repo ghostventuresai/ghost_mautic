@@ -41,6 +41,9 @@ class EmailController extends FormController
 
     public const EXAMPLE_EMAIL_SUBJECT_PREFIX = '[TEST]';
 
+    private const PERMISSION_VIEW_OWN   = 'email:emails:viewown';
+    private const PERMISSION_VIEW_OTHER = 'email:emails:viewother';
+
     /**
      * @param int $page
      *
@@ -52,7 +55,7 @@ class EmailController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted($this->getStandardPermissionKeys('email:emails'), 'RETURN_ARRAY', null, true);
 
-        if (!$permissions['email:emails:viewown'] && !$permissions['email:emails:viewsamerole'] && !$permissions['email:emails:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['email:emails:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -87,7 +90,7 @@ class EmailController extends FormController
                 ['column' => 'e.translationParent', 'expr' => 'isNull'],
             ],
         ];
-        $this->addRoleBasedFilter($filter, $permissions, 'email:emails:viewother', 'email:emails:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'email:emails:viewsamerole', 'e.createdBy');
 
         // retrieve a list of Lead Lists
         $leadListModel = $this->getModel('lead.list');
@@ -280,8 +283,8 @@ class EmailController extends FormController
                 ]
             );
         } elseif (!$this->security->hasEntityAccess(
-            'email:emails:viewown',
-            'email:emails:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $email->getCreatedBy()
         )
         ) {
@@ -401,8 +404,8 @@ class EmailController extends FormController
                     'translations' => $translations,
                     'permissions'  => $security->isGranted(
                         [
-                            'email:emails:viewown',
-                            'email:emails:viewother',
+                            self::PERMISSION_VIEW_OWN,
+                            self::PERMISSION_VIEW_OTHER,
                             'email:emails:create',
                             'email:emails:editown',
                             'email:emails:editother',
@@ -898,8 +901,8 @@ class EmailController extends FormController
             );
         } elseif (!$this->security->isGranted('email:emails:create')
             || !$this->security->hasEntityAccess(
-                'email:emails:viewown',
-                'email:emails:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 $emailEntity->getCreatedBy()
             )
         ) {
@@ -1098,8 +1101,8 @@ class EmailController extends FormController
             $entity = $model->getEntity($objectId);
             if (null == $entity
                 || !$this->security->hasEntityAccess(
-                    'email:emails:viewown',
-                    'email:emails:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
             ) {
@@ -1147,8 +1150,8 @@ class EmailController extends FormController
 
             if ($parent || !$this->security->isGranted('email:emails:create')
                 || !$this->security->hasEntityAccess(
-                    'email:emails:viewown',
-                    'email:emails:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
             ) {
@@ -1307,8 +1310,8 @@ class EmailController extends FormController
 
         if ('template' == $entity->getEmailType()
             || !$this->security->hasEntityAccess(
-                'email:emails:viewown',
-                'email:emails:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 $entity->getCreatedBy()
             )
         ) {
@@ -1422,8 +1425,8 @@ class EmailController extends FormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    'email:emails:viewown',
-                    'email:emails:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
                 ) {
@@ -1470,8 +1473,8 @@ class EmailController extends FormController
         // not found or not allowed
         if (null === $entity
             || (!$this->security->hasEntityAccess(
-                'email:emails:viewown',
-                'email:emails:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 $entity->getCreatedBy()
             ))
         ) {

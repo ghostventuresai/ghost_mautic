@@ -33,6 +33,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class FormController extends CommonFormController
 {
+    private const PERMISSION_VIEW_OWN   = 'form:forms:viewown';
+    private const PERMISSION_VIEW_OTHER = 'form:forms:viewother';
+
     public function __construct(
         FormFactoryInterface $formFactory,
         FormFieldHelper $fieldHelper,
@@ -61,7 +64,7 @@ class FormController extends CommonFormController
         // set some permissions
         $permissions = $this->security->isGranted($this->getStandardPermissionKeys('form:forms'), 'RETURN_ARRAY', null, true);
 
-        if (!$permissions['form:forms:viewown'] && !$permissions['form:forms:viewsamerole'] && !$permissions['form:forms:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['form:forms:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -76,7 +79,7 @@ class FormController extends CommonFormController
         $filter     = ['string' => $search, 'force' => []];
         $session->set('mautic.form.filter', $search);
 
-        $this->addRoleBasedFilter($filter, $permissions, 'form:forms:viewother', 'form:forms:viewsamerole', 'f.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'form:forms:viewsamerole', 'f.createdBy');
 
         $orderBy    = $session->get('mautic.form.orderby', 'f.dateModified');
         $orderByDir = $session->get('mautic.form.orderbydir', $this->getDefaultOrderDirection());
@@ -174,8 +177,8 @@ class FormController extends CommonFormController
                 ]
             );
         } elseif (!$this->security->hasEntityAccess(
-            'form:forms:viewown',
-            'form:forms:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $activeForm->getCreatedBy()
         )
         ) {
@@ -184,8 +187,8 @@ class FormController extends CommonFormController
 
         $permissions = $this->security->isGranted(
             [
-                'form:forms:viewown',
-                'form:forms:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 'form:forms:create',
                 'form:forms:editown',
                 'form:forms:editother',
@@ -868,8 +871,8 @@ class FormController extends CommonFormController
         if (null != $entity) {
             if (!$this->security->isGranted('form:forms:create')
                 || !$this->security->hasEntityAccess(
-                    'form:forms:viewown',
-                    'form:forms:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
             ) {

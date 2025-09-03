@@ -22,6 +22,12 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 class ReportController extends FormController
 {
+    private const PERMISSION_VIEW_OWN     = 'report:reports:viewown';
+    private const PERMISSION_VIEW_OTHER   = 'report:reports:viewother';
+    private const PERMISSION_CREATE       = 'report:reports:create';
+    private const PERMISSION_DELETE_OWN   = 'report:reports:deleteown';
+    private const PERMISSION_DELETE_OTHER = 'report:reports:deleteother';
+
     /**
      * @param int $page
      *
@@ -35,7 +41,7 @@ class ReportController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted($this->getStandardPermissionKeys('report:reports'), 'RETURN_ARRAY', null, true);
 
-        if (!$permissions['report:reports:viewown'] && !$permissions['report:reports:viewsamerole'] && !$permissions['report:reports:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['report:reports:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -49,7 +55,7 @@ class ReportController extends FormController
         $filter = ['string' => $search, 'force' => []];
         $request->getSession()->set('mautic.report.filter', $search);
 
-        $this->addRoleBasedFilter($filter, $permissions, 'report:reports:viewother', 'report:reports:viewsamerole', 'r.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'report:reports:viewsamerole', 'r.createdBy');
 
         if (!$this->security->isAdmin()) {
             $filter['force'][] = ['column' => 'r.source', 'expr' => 'neq', 'value' => ReportSubscriber::CONTEXT_AUDIT_LOG];
@@ -120,10 +126,10 @@ class ReportController extends FormController
         $entity = $model->getEntity($objectId);
 
         if ($entity) {
-            if (!$this->security->isGranted('report:reports:create')
+            if (!$this->security->isGranted(self::PERMISSION_CREATE)
                 || !$this->security->hasEntityAccess(
-                    'report:reports:viewown',
-                    'report:reports:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
             ) {
@@ -168,7 +174,7 @@ class ReportController extends FormController
                 $postActionVars,
                 $entity,
                 $objectId,
-                ['report:reports:deleteown', 'report:reports:deleteother'],
+                [self::PERMISSION_DELETE_OWN, self::PERMISSION_DELETE_OTHER],
                 $model,
                 'report'
             );
@@ -235,8 +241,8 @@ class ReportController extends FormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    'report:reports:deleteown',
-                    'report:reports:deleteother',
+                    self::PERMISSION_DELETE_OWN,
+                    self::PERMISSION_DELETE_OTHER,
                     $entity->getCreatedBy()
                 )
                 ) {
@@ -306,7 +312,7 @@ class ReportController extends FormController
             $postActionVars,
             $entity,
             $objectId,
-            ['report:reports:viewown', 'report:reports:viewother'],
+            [self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER],
             $model,
             'report'
         );
@@ -426,7 +432,7 @@ class ReportController extends FormController
 
     public function newAction(ReportModel $model, Request $request, ?Report $entity = null): Response
     {
-        if (!$this->security->isGranted('report:reports:create')) {
+        if (!$this->security->isGranted(self::PERMISSION_CREATE)) {
             return $this->accessDenied();
         }
 
@@ -550,7 +556,7 @@ class ReportController extends FormController
                     ],
                 ]
             );
-        } elseif (!$security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $entity->getCreatedBy())) {
+        } elseif (!$security->hasEntityAccess(self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER, $entity->getCreatedBy())) {
             return $this->accessDenied();
         }
 
@@ -678,13 +684,13 @@ class ReportController extends FormController
                     'limit'            => $reportData['limit'],
                     'permissions'      => $security->isGranted(
                         [
-                            'report:reports:viewown',
-                            'report:reports:viewother',
-                            'report:reports:create',
+                            self::PERMISSION_VIEW_OWN,
+                            self::PERMISSION_VIEW_OTHER,
+                            self::PERMISSION_CREATE,
                             'report:reports:editown',
                             'report:reports:editother',
-                            'report:reports:deleteown',
-                            'report:reports:deleteother',
+                            self::PERMISSION_DELETE_OWN,
+                            self::PERMISSION_DELETE_OTHER,
                         ],
                         'RETURN_ARRAY'
                     ),
@@ -779,7 +785,7 @@ class ReportController extends FormController
                     ],
                 ]
             );
-        } elseif (!$security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $entity->getCreatedBy())) {
+        } elseif (!$security->hasEntityAccess(self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER, $entity->getCreatedBy())) {
             return $this->accessDenied();
         } elseif (!$this->security->isAdmin() && !$this->security->isGranted('report:export:enable', 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -873,7 +879,7 @@ class ReportController extends FormController
             return $this->notFound($this->translator->trans('mautic.report.notfound', ['%id%' => $reportId]));
         }
 
-        if (!$security->hasEntityAccess('report:reports:viewown', 'report:reports:viewother', $report->getCreatedBy())) {
+        if (!$security->hasEntityAccess(self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER, $report->getCreatedBy())) {
             return $this->accessDenied();
         }
 

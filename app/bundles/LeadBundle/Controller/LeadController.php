@@ -61,6 +61,10 @@ class LeadController extends FormController
     use LeadDetailsTrait;
     use FrequencyRuleTrait;
 
+    private const PERMISSION_VIEW_OWN       = 'lead:leads:viewown';
+    private const PERMISSION_VIEW_OTHER     = 'lead:leads:viewother';
+    private const PERMISSION_VIEW_SAME_ROLE = 'lead:leads:viewsamerole';
+
     /**
      * @param int $page
      *
@@ -84,9 +88,9 @@ class LeadController extends FormController
         );
 
         if (
-            !$permissions['lead:leads:viewown']
-            && (empty($permissions['lead:leads:viewsamerole']) || !$permissions['lead:leads:viewsamerole'])
-            && !$permissions['lead:leads:viewother']
+            !$permissions[self::PERMISSION_VIEW_OWN]
+            && empty($permissions[self::PERMISSION_VIEW_SAME_ROLE])
+            && !$permissions[self::PERMISSION_VIEW_OTHER]
         ) {
             return $this->accessDenied();
         }
@@ -130,9 +134,9 @@ class LeadController extends FormController
             $anonymousShowing = true;
         }
 
-        if (!$permissions['lead:leads:viewother']) {
-            if (!empty($permissions['lead:leads:viewsamerole']) && $permissions['lead:leads:viewsamerole'] && $this->user->getRole()) {
-                $this->addRoleBasedFilter($filter, $permissions, 'lead:leads:viewother', 'lead:leads:viewsamerole', 'l.owner_id');
+        if (!$permissions[self::PERMISSION_VIEW_OTHER]) {
+            if (!empty($permissions[self::PERMISSION_VIEW_SAME_ROLE]) && $this->user->getRole()) {
+                $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, self::PERMISSION_VIEW_SAME_ROLE, 'l.owner_id');
             } else {
                 $filter['force'] .= " $mine";
             }
@@ -249,8 +253,8 @@ class LeadController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted(
             [
-                'lead:leads:viewown',
-                'lead:leads:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 'lead:leads:create',
                 'lead:leads:editown',
                 'lead:leads:editother',
@@ -259,8 +263,8 @@ class LeadController extends FormController
         );
 
         if (
-            !$permissions['lead:leads:viewown']
-            && !$permissions['lead:leads:viewother']
+            !$permissions[self::PERMISSION_VIEW_OWN]
+            && !$permissions[self::PERMISSION_VIEW_OTHER]
             && !$permissions['lead:leads:create']
             && !$permissions['lead:leads:editown']
             && !$permissions['lead:leads:editother']
@@ -379,8 +383,8 @@ class LeadController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted(
             [
-                'lead:leads:viewown',
-                'lead:leads:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 'lead:leads:create',
                 'lead:leads:editown',
                 'lead:leads:editother',
@@ -391,8 +395,8 @@ class LeadController extends FormController
         );
 
         if (!$this->security->hasEntityAccess(
-            'lead:leads:viewown',
-            'lead:leads:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $lead->getPermissionUser()
         )
         ) {
@@ -1401,8 +1405,8 @@ class LeadController extends FormController
 
         if (null === $lead
             || !$this->security->hasEntityAccess(
-                'lead:leads:viewown',
-                'lead:leads:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 $lead->getPermissionUser()
             )
         ) {
@@ -2005,8 +2009,8 @@ class LeadController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted(
             [
-                'lead:leads:viewown',
-                'lead:leads:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
                 'lead:leads:create',
                 'lead:leads:editown',
                 'lead:leads:editother',
@@ -2016,7 +2020,7 @@ class LeadController extends FormController
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['lead:leads:viewown'] && !$permissions['lead:leads:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         } elseif (!$this->security->isAdmin() && !$this->security->isGranted('lead:export:enable', 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -2055,7 +2059,7 @@ class LeadController extends FormController
                 $filter['force'] .= " !$anonymous";
             }
 
-            if (!$permissions['lead:leads:viewother']) {
+            if (!$permissions[self::PERMISSION_VIEW_OTHER]) {
                 $filter['force'] .= " $mine";
             }
         }
@@ -2115,13 +2119,13 @@ class LeadController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted(
             [
-                'lead:leads:viewown',
-                'lead:leads:viewother',
+                self::PERMISSION_VIEW_OWN,
+                self::PERMISSION_VIEW_OTHER,
             ],
             'RETURN_ARRAY'
         );
 
-        if (!$permissions['lead:leads:viewown'] && !$permissions['lead:leads:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         } elseif (!$this->security->isAdmin() && !$this->security->isGranted('lead:export:enable', 'MATCH_ONE')) {
             return $this->accessDenied();
@@ -2161,9 +2165,9 @@ class LeadController extends FormController
     public function downloadExportAction(string $fileName = ''): Response
     {
         $permissions = $this->security
-            ->isGranted(['lead:leads:viewown', 'lead:leads:viewother'], 'RETURN_ARRAY');
+            ->isGranted([self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER], 'RETURN_ARRAY');
 
-        if (!$permissions['lead:leads:viewown'] && !$permissions['lead:leads:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -2213,8 +2217,8 @@ class LeadController extends FormController
         $lead = $model->getEntity($objectId);
 
         if (!$this->security->hasEntityAccess(
-            'lead:leads:viewown',
-            'lead:leads:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $lead->getPermissionUser()
         )
         ) {

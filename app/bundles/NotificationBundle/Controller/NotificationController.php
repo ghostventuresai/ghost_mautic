@@ -19,6 +19,9 @@ class NotificationController extends AbstractFormController
 {
     use EntityContactsTrait;
 
+    private const PERMISSION_VIEW_OWN   = 'notification:notifications:viewown';
+    private const PERMISSION_VIEW_OTHER = 'notification:notifications:viewother';
+
     /**
      * @param int $page
      *
@@ -32,7 +35,7 @@ class NotificationController extends AbstractFormController
         // set some permissions
         $permissions = $this->security->isGranted($this->getStandardPermissionKeys('notification:notifications'), 'RETURN_ARRAY', null, true);
 
-        if (!$permissions['notification:notifications:viewown'] && !$permissions['notification:notifications:viewsamerole'] && !$permissions['notification:notifications:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['notification:notifications:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -62,7 +65,7 @@ class NotificationController extends AbstractFormController
             ],
         ];
 
-        $this->addRoleBasedFilter($filter, $permissions, 'notification:notifications:viewother', 'notification:notifications:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'notification:notifications:viewsamerole', 'e.createdBy');
 
         $orderBy    = $session->get('mautic.notification.orderby', 'e.name');
         $orderByDir = $session->get('mautic.notification.orderbydir', 'DESC');
@@ -165,8 +168,8 @@ class NotificationController extends AbstractFormController
                 ]
             );
         } elseif (!$this->security->hasEntityAccess(
-            'notification:notifications:viewown',
-            'notification:notifications:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $notification->getCreatedBy()
         )
         ) {
@@ -200,8 +203,8 @@ class NotificationController extends AbstractFormController
                 'trackables'   => $trackableLinks,
                 'logs'         => $logs,
                 'permissions'  => $security->isGranted([
-                    'notification:notifications:viewown',
-                    'notification:notifications:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     'notification:notifications:create',
                     'notification:notifications:editown',
                     'notification:notifications:editother',
@@ -410,8 +413,8 @@ class NotificationController extends AbstractFormController
                 )
             );
         } elseif (!$this->security->hasEntityAccess(
-            'notification:notifications:viewown',
-            'notification:notifications:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $entity->getCreatedBy()
         )
         ) {
@@ -542,8 +545,8 @@ class NotificationController extends AbstractFormController
         if (null != $entity) {
             if (!$this->security->isGranted('notification:notifications:create')
                 || !$this->security->hasEntityAccess(
-                    'notification:notifications:viewown',
-                    'notification:notifications:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
             ) {
@@ -662,8 +665,8 @@ class NotificationController extends AbstractFormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    'notification:notifications:viewown',
-                    'notification:notifications:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
                 ) {

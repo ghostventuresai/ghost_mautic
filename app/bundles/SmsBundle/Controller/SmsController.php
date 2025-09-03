@@ -19,6 +19,9 @@ class SmsController extends FormController
 {
     use EntityContactsTrait;
 
+    private const PERMISSION_VIEW_OWN   = 'sms:smses:viewown';
+    private const PERMISSION_VIEW_OTHER = 'sms:smses:viewother';
+
     /**
      * @param int $page
      *
@@ -32,7 +35,7 @@ class SmsController extends FormController
         // set some permissions
         $permissions = $this->security->isGranted($this->getStandardPermissionKeys('sms:smses'), 'RETURN_ARRAY', null, true);
 
-        if (!$permissions['sms:smses:viewown'] && !$permissions['sms:smses:viewsamerole'] && !$permissions['sms:smses:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['sms:smses:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -52,7 +55,7 @@ class SmsController extends FormController
 
         $filter = ['string' => $search];
 
-        $this->addRoleBasedFilter($filter, $permissions, 'sms:smses:viewother', 'sms:smses:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'sms:smses:viewsamerole', 'e.createdBy');
 
         $orderBy    = $session->get('mautic.sms.orderby', 'e.name');
         $orderByDir = $session->get('mautic.sms.orderbydir', $this->getDefaultOrderDirection());
@@ -148,8 +151,8 @@ class SmsController extends FormController
                 ],
             ]);
         } elseif (!$this->security->hasEntityAccess(
-            'sms:smses:viewown',
-            'sms:smses:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $sms->getCreatedBy()
         )
         ) {
@@ -184,8 +187,8 @@ class SmsController extends FormController
                 'logs'        => $logs,
                 'isEmbedded'  => $request->get('isEmbedded') ?: false,
                 'permissions' => $security->isGranted([
-                    'sms:smses:viewown',
-                    'sms:smses:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     'sms:smses:create',
                     'sms:smses:editown',
                     'sms:smses:editother',
@@ -394,8 +397,8 @@ class SmsController extends FormController
                 )
             );
         } elseif (!$this->security->hasEntityAccess(
-            'sms:smses:viewown',
-            'sms:smses:viewother',
+            self::PERMISSION_VIEW_OWN,
+            self::PERMISSION_VIEW_OTHER,
             $entity->getCreatedBy()
         )
         ) {
@@ -526,8 +529,8 @@ class SmsController extends FormController
         if (null != $entity) {
             if (!$this->security->isGranted('sms:smses:create')
                 || !$this->security->hasEntityAccess(
-                    'sms:smses:viewown',
-                    'sms:smses:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
             ) {
@@ -640,8 +643,8 @@ class SmsController extends FormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    'sms:smses:viewown',
-                    'sms:smses:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
                 ) {
@@ -685,7 +688,7 @@ class SmsController extends FormController
         $sms      = $model->getEntity($objectId);
         $security = $this->security;
 
-        if (null !== $sms && $security->hasEntityAccess('sms:smses:viewown', 'sms:smses:viewother')) {
+        if (null !== $sms && $security->hasEntityAccess(self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER)) {
             return $this->delegateView([
                 'viewParameters' => [
                     'sms' => $sms,

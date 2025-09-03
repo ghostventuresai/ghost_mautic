@@ -15,6 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class DynamicContentController extends FormController
 {
+    private const PERMISSION_VIEW_OWN   = 'dynamiccontent:dynamiccontents:viewown';
+    private const PERMISSION_VIEW_OTHER = 'dynamiccontent:dynamiccontents:viewother';
+
     protected function getPermissions(): array
     {
         return (array) $this->security->isGranted($this->getStandardPermissionKeys('dynamiccontent:dynamiccontents'), 'RETURN_ARRAY', null, true);
@@ -26,7 +29,7 @@ class DynamicContentController extends FormController
 
         $permissions = $this->getPermissions();
 
-        if (!$permissions['dynamiccontent:dynamiccontents:viewown'] && !$permissions['dynamiccontent:dynamiccontents:viewsamerole'] && !$permissions['dynamiccontent:dynamiccontents:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['dynamiccontent:dynamiccontents:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -50,7 +53,7 @@ class DynamicContentController extends FormController
             ],
         ];
 
-        $this->addRoleBasedFilter($filter, $permissions, 'dynamiccontent:dynamiccontents:viewother', 'dynamiccontent:dynamiccontents:viewsamerole', 'e.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'dynamiccontent:dynamiccontents:viewsamerole', 'e.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.dynamicContent.orderby', 'e.name');
         $orderByDir = $request->getSession()->get('mautic.dynamicContent.orderbydir', 'DESC');
@@ -536,8 +539,8 @@ class DynamicContentController extends FormController
                         'msgVars' => ['%id%' => $objectId],
                     ];
                 } elseif (!$this->security->hasEntityAccess(
-                    'dynamiccontent:dynamiccontents:viewown',
-                    'dynamiccontent:dynamiccontents:viewother',
+                    self::PERMISSION_VIEW_OWN,
+                    self::PERMISSION_VIEW_OTHER,
                     $entity->getCreatedBy()
                 )
                 ) {

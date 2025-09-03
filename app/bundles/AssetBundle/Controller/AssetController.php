@@ -16,6 +16,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AssetController extends FormController
 {
+    private const PERMISSION_VIEW_OWN   = 'asset:assets:viewown';
+    private const PERMISSION_VIEW_OTHER = 'asset:assets:viewother';
+
     /**
      * @return JsonResponse|Response
      */
@@ -29,7 +32,7 @@ class AssetController extends FormController
             true
         );
 
-        if (!$permissions['asset:assets:viewown'] && !$permissions['asset:assets:viewsamerole'] && !$permissions['asset:assets:viewother']) {
+        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['asset:assets:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
             return $this->accessDenied();
         }
 
@@ -46,7 +49,7 @@ class AssetController extends FormController
 
         $filter = ['string' => $search, 'force' => []];
 
-        $this->addRoleBasedFilter($filter, $permissions, 'asset:assets:viewother', 'asset:assets:viewsamerole', 'a.createdBy');
+        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'asset:assets:viewsamerole', 'a.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.asset.orderby', 'a.dateModified');
         $orderByDir = $request->getSession()->get('mautic.asset.orderbydir', $this->getDefaultOrderDirection());
@@ -153,7 +156,7 @@ class AssetController extends FormController
                     ],
                 ],
             ]);
-        } elseif (!$this->security->hasEntityAccess('asset:assets:viewown', 'asset:assets:viewother', $activeAsset->getCreatedBy())) {
+        } elseif (!$this->security->hasEntityAccess(self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER, $activeAsset->getCreatedBy())) {
             return $this->accessDenied();
         }
 
@@ -168,7 +171,7 @@ class AssetController extends FormController
                 'activeAsset' => $activeAsset,
                 'tmpl'        => $tmpl,
                 'permissions' => $this->security->isGranted($this->getStandardPermissionKeys('asset:assets'), 'RETURN_ARRAY', null, true),
-                'stats' => [
+                'stats'       => [
                     'downloads' => [
                         'total'     => $activeAsset->getDownloadCount(),
                         'unique'    => $activeAsset->getUniqueDownloadCount(),
@@ -205,7 +208,7 @@ class AssetController extends FormController
     {
         $activeAsset = $model->getEntity($objectId);
 
-        if (null === $activeAsset || !$this->security->hasEntityAccess('asset:assets:viewown', 'asset:assets:viewother', $activeAsset->getCreatedBy())) {
+        if (null === $activeAsset || !$this->security->hasEntityAccess(self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER, $activeAsset->getCreatedBy())) {
             return $this->modalAccessDenied();
         }
 
@@ -436,7 +439,7 @@ class AssetController extends FormController
                 ])
             );
         } elseif (!$this->security->hasEntityAccess(
-            'asset:assets:viewown', 'asset:assets:viewother', $entity->getCreatedBy()
+            self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER, $entity->getCreatedBy()
         )
         ) {
             return $this->accessDenied();
@@ -553,7 +556,7 @@ class AssetController extends FormController
         if (null != $entity) {
             if (!$this->security->isGranted('asset:assets:create')
                 || !$this->security->hasEntityAccess(
-                    'asset:assets:viewown', 'asset:assets:viewother', $entity->getCreatedBy()
+                    self::PERMISSION_VIEW_OWN, self::PERMISSION_VIEW_OTHER, $entity->getCreatedBy()
                 )
             ) {
                 return $this->accessDenied();
