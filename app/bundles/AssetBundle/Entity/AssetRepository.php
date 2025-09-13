@@ -90,6 +90,11 @@ class AssetRepository extends CommonRepository
         $command         = $field         = $filter->command;
         $unique          = $this->generateRandomParameterName();
         $returnParameter = false; // returning a parameter that is not used will lead to a Doctrine error
+        $mimeCommandMap  = [
+            'mautic.asset.asset.searchcommand.isimage' => 'image/%',
+            'mautic.asset.asset.searchcommand.isvideo' => 'video/%',
+            'mautic.asset.asset.searchcommand.isaudio' => 'audio/%',
+        ];
         switch ($command) {
             case $this->translator->trans('mautic.asset.asset.searchcommand.lang'):
                 $langUnique      = $this->generateRandomParameterName();
@@ -98,11 +103,35 @@ class AssetRepository extends CommonRepository
                     $langUnique => $langValue,
                     $unique     => $filter->string,
                 ];
-                $expr = $q->expr()->or(
-                    $q->expr()->eq('a.language', ":$unique"),
-                    $q->expr()->like('a.language', ":$langUnique")
-                );
+                $expr            = '('.$q->expr()->eq('a.language', ":$unique").' OR '.$q->expr()->like('a.language', ":$langUnique").')';
                 $returnParameter = true;
+                break;
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isimage'):
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isimage', [], null, 'en_US'):
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isvideo'):
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isvideo', [], null, 'en_US'):
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isaudio'):
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isaudio', [], null, 'en_US'):
+                foreach ($mimeCommandMap as $key => $pattern) {
+                    if (in_array($command, [
+                        $this->translator->trans($key),
+                        $this->translator->trans($key, [], null, 'en_US'),
+                    ], true)) {
+                        $expr            = $q->expr()->like('a.mime', ":$unique");
+                        $forceParameters = [$unique => $pattern];
+                        break;
+                    }
+                }
+                break;
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isdocument'):
+            case $this->translator->trans('mautic.asset.asset.searchcommand.isdocument', [], null, 'en_US'):
+                $docUnique1      = $this->generateRandomParameterName();
+                $docUnique2      = $this->generateRandomParameterName();
+                $expr            = '('.$q->expr()->like('a.mime', ":$docUnique1").' OR '.$q->expr()->like('a.mime', ":$docUnique2").')';
+                $forceParameters = [
+                    $docUnique1 => 'application/%',
+                    $docUnique2 => 'text/%',
+                ];
                 break;
             case $this->translator->trans('mautic.project.searchcommand.name'):
             case $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US'):
@@ -144,6 +173,10 @@ class AssetRepository extends CommonRepository
             'mautic.core.searchcommand.ismine',
             'mautic.core.searchcommand.category',
             'mautic.asset.asset.searchcommand.lang',
+            'mautic.asset.asset.searchcommand.isimage',
+            'mautic.asset.asset.searchcommand.isvideo',
+            'mautic.asset.asset.searchcommand.isdocument',
+            'mautic.asset.asset.searchcommand.isaudio',
             'mautic.project.searchcommand.name',
         ];
 
