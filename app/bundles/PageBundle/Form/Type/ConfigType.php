@@ -41,6 +41,22 @@ class ConfigType extends AbstractType
                 'required' => false,
             ]
         );
+
+        $builder->add(
+            'footer_script',
+            TextareaType::class,
+            [
+                'label'      => 'mautic.page.form.footerscript',
+                'label_attr' => ['class' => 'control-label'],
+                'data'       => htmlspecialchars_decode((string) ($options['data']['footer_script'] ?? '')),
+                'attr'       => [
+                    'class'   => 'form-control',
+                    'tooltip' => 'mautic.page.form.footerscript.tooltip',
+                    'rows'    => 10,
+                ],
+                'required' => false,
+            ]
+        );
     }
 
     public function getBlockPrefix(): string

@@ -35,6 +35,7 @@ class ConfigSubscriber implements EventSubscriberInterface
             'parameters' => [
                 'cat_in_page_url'  => false,
                 'google_analytics' => false,
+                'footer_script'    => false,
             ],
         ]);
     }
@@ -68,6 +69,11 @@ class ConfigSubscriber implements EventSubscriberInterface
 
         if (!empty($values['pageconfig']['google_analytics'])) {
             $values['pageconfig']['google_analytics'] = htmlspecialchars($values['pageconfig']['google_analytics']);
+            $event->setConfig($values);
+        }
+
+        if (!empty($values['pageconfig']['footer_script'])) {
+            $values['pageconfig']['footer_script'] = htmlspecialchars($values['pageconfig']['footer_script']);
             $event->setConfig($values);
         }
     }
