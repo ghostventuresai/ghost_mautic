@@ -304,12 +304,22 @@ class TrackableModel extends AbstractCommonModel
             // For HTML, replace only the links; leaving the link text (if a URL) intact
             foreach ($this->contentReplacements['second_pass'] as $search => $replace) {
                 // Make the search regular expression match both "&" and "&amp;".
-                $search  = preg_quote($search, '/');
-                $search  = str_replace('&amp;', '&', $search);
-                $search  = str_replace('&', '(?:&|&amp;)', $search);
-                $content = preg_replace(
-                    '/<(.*?) href=(["\'])'.$search.'(.*?)\\2(.*?)>/i',
-                    '<$1 href=$2'.$replace.'$3$2$4>',
+                // @aivie preg_replace_callback + isInDoNotTrack guard: https://github.com/mautic/mautic/issues/16050
+                $searchPattern = preg_quote($search, '/');
+                $searchPattern = str_replace('&amp;', '&', $searchPattern);
+                $searchPattern = str_replace('&', '(?:&|&amp;)', $searchPattern);
+                $content       = preg_replace_callback(
+                    '/<(.*?) href=(["\'])'.$searchPattern.'(.*?)\\2(.*?)>/i',
+                    function (array $m) use ($search, $replace): string {
+                        // $m[3] is any suffix after the tracked URL base (e.g. "contact/" when
+                        // search="https://example.com/" and href="https://example.com/contact/").
+                        // Skip replacement when the full href belongs to the do-not-track list.
+                        if ($this->isInDoNotTrack($search.$m[3])) {
+                            return $m[0];
+                        }
+
+                        return '<'.$m[1].' href='.$m[2].$replace.$m[3].$m[2].$m[4].'>';
+                    },
                     $content
                 );
             }
