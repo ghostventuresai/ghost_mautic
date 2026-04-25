@@ -311,10 +311,12 @@ class TrackableModel extends AbstractCommonModel
                 $content       = preg_replace_callback(
                     '/<(.*?) href=(["\'])'.$searchPattern.'(.*?)\\2(.*?)>/i',
                     function (array $m) use ($search, $replace): string {
-                        // $m[3] is any suffix after the tracked URL base (e.g. "contact/" when
-                        // search="https://example.com/" and href="https://example.com/contact/").
-                        // Skip replacement when the full href belongs to the do-not-track list.
-                        if ($this->isInDoNotTrack($search.$m[3])) {
+                        // $m[3] is any suffix after the tracked URL base (e.g. "contact/?ref=a&amp;b=1"
+                        // when search="https://example.com/" and href contains query params).
+                        // Decode HTML entities so raw href suffixes (&amp;) match normalized URLs
+                        // in the do-not-track list (which are stored with plain &).
+                        $fullHref = html_entity_decode($search.$m[3], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                        if ($this->isInDoNotTrack($fullHref)) {
                             return $m[0];
                         }
 
