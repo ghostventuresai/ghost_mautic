@@ -257,7 +257,7 @@ trait CreateTestEntitiesTrait
         $this->em->persist($segmentCompany);
         $this->em->flush();
     }
-  
+
     private function createCampaignLeadEventLog(Lead $lead, Event $event, ?Campaign $campaign, int $rotation = 1, bool $isScheduled =  false): CampaignLeadEventLog
     {
         $campaignLeadEventLog = new CampaignLeadEventLog();
