@@ -6,6 +6,12 @@
         })
     }}
     <body class="header-fixed pr-0">
+        <nav aria-label="Skip links" class="skip-links">
+            <a href="#app-content" class="skip-link">{{ 'mautic.dashboard.skip_link_main'|trans }}</a>
+            <a href="#app-header" class="skip-link">{{ 'mautic.dashboard.skip_link_settings'|trans }}</a>
+            <a href="#app-sidebar" class="skip-link">{{ 'mautic.dashboard.skip_link_navigation'|trans }}</a>
+            <a href="#app-footer" class="skip-link">{{ 'mautic.dashboard.skip_link_footer'|trans }}</a>
+        </nav>
         <section id="app-wrapper">
             {{ outputScripts('bodyOpen') }}
 
@@ -15,7 +21,7 @@
             {{ include('@MauticCore/Modal/search_commands.html.twig') }}
             {{ render(controller('Mautic\\CoreBundle\\Controller\\DefaultController::globalSearchAction')) }}
 
-            <aside class="app-sidebar sidebar-left">
+            <aside id="app-sidebar" class="app-sidebar sidebar-left">
                 {{ include('@MauticCore/LeftPanel/index.html.twig') }}
             </aside>
 
