@@ -55,18 +55,81 @@ class FocusRepository extends CommonRepository
      */
     protected function addSearchCommandWhereClause($q, $filter): array
     {
-        return match ($filter->command) {
-            $this->translator->trans('mautic.project.searchcommand.name'),
-            $this->translator->trans('mautic.project.searchcommand.name', [], null, 'en_US') => $this->handleProjectFilter(
+        [$expr, $standardSearchParameters] = $this->addStandardSearchCommandWhereClause($q, $filter);
+        if ($expr) {
+            return [$expr, $standardSearchParameters];
+        }
+
+        $command         = $filter->command;
+        $unique          = $this->generateRandomParameterName();
+        $parameters      = [];
+        $forceParameters = [];
+
+        $styleMapping = [
+            'mautic.focus.focus.searchcommand.stylebar'          => 'bar',
+            'mautic.focus.focus.searchcommand.stylemodal'        => 'modal',
+            'mautic.focus.focus.searchcommand.stylenotification' => 'notification',
+            'mautic.focus.focus.searchcommand.stylefullpage'     => 'page',
+        ];
+
+        if (isset($styleMapping[$command]) || $this->isTranslatedCommand($command, array_keys($styleMapping))) {
+            $expr            = $q->expr()->eq('f.style', ":$unique");
+            $forceParameters = [$unique => $styleMapping[$command] ?? $this->getStyleValueFromCommand($command, $styleMapping)];
+        } elseif ($this->isTranslatedCommand($command, ['mautic.project.searchcommand.name'])) {
+            return $this->handleProjectFilter(
                 $this->_em->getConnection()->createQueryBuilder(),
                 'focus_id',
                 'focus_projects_xref',
                 $this->getTableAlias(),
                 $filter->string,
                 $filter->not
-            ),
-            default => $this->addStandardSearchCommandWhereClause($q, $filter),
-        };
+            );
+        }
+
+        if ($expr && $filter->not) {
+            $expr = $q->expr()->not($expr);
+        }
+
+        if (!empty($forceParameters)) {
+            $parameters = $forceParameters;
+        }
+
+        return [
+            $expr,
+            $parameters,
+        ];
+    }
+
+    /**
+     * Check if a command matches any of the given translation keys (including fallback to en_US)
+     *
+     * @param array<string> $translationKeys
+     */
+    private function isTranslatedCommand(string $command, array $translationKeys): bool
+    {
+        foreach ($translationKeys as $key) {
+            if ($command === $this->translator->trans($key) ||
+                $command === $this->translator->trans($key, [], null, 'en_US')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Get the style value from a translated command
+     *
+     * @param array<string, string> $styleMapping
+     */
+    private function getStyleValueFromCommand(string $command, array $styleMapping): ?string
+    {
+        foreach ($styleMapping as $key => $value) {
+            if ($command === $this->translator->trans($key) ||
+                $command === $this->translator->trans($key, [], null, 'en_US')) {
+                return $value;
+            }
+        }
+        return null;
     }
 
     /**
@@ -76,6 +139,10 @@ class FocusRepository extends CommonRepository
     {
         return array_merge([
             'mautic.project.searchcommand.name',
+            'mautic.focus.focus.searchcommand.stylebar',
+            'mautic.focus.focus.searchcommand.stylemodal',
+            'mautic.focus.focus.searchcommand.stylenotification',
+            'mautic.focus.focus.searchcommand.stylefullpage',
         ], $this->getStandardSearchCommands());
     }
 
