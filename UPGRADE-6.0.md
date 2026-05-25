@@ -86,6 +86,7 @@ As the legacy builder was removed these JS libraries were removed as well:
 - `getSession` was removed from `Mautic\PageBundle\Helper\TrackingHelper` No session for anonymous users. Use `getCacheItem`.
 - `updateSession` was removed from `Mautic\PageBundle\Helper\TrackingHelper` No session for anonymous users. Use `updateCacheItem`.
 - `getNewVsReturningPieChartData` was removed from `Mautic\PageBundle\Model\PageModel`. Use `getUniqueVsReturningPieChartData()` instead.
+- API change in `CommonApiController`: The `newEntityAction` now uses `PATCH` if the entity has an ID (EDIT), similar to how it is done in `newEntitiesAction`.
 - `Mautic\PageBundle\Helper\PointActionHelper::validateUrlHit` is no longer static.
 - Replaced the `tightenco/collect:^8.16.0` package with `illuminate/collections:^10.48`.
 - Form submissions now store data without HTML entity encoding instead of with encoded entities (e.g., `R&R` instead of `R&#x26;R`)
