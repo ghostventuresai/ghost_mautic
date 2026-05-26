@@ -2,6 +2,7 @@
 
 namespace Mautic\CoreBundle\Security\Permissions;
 
+use Mautic\CoreBundle\Entity\FormEntity;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Helper\UserHelper;
 use Mautic\CoreBundle\Security\Exception\PermissionBadFormatException;
@@ -262,9 +263,8 @@ class CorePermissions implements ResetInterface
             return in_array(1, $permissions) ? true : false;
         } elseif ('RETURN_ARRAY' == $mode) {
             return $permissions;
-        } else {
-            throw new PermissionNotFoundException($this->getTranslator()->trans('mautic.core.permissions.mode.notfound', ['%mode%' => $mode]));
         }
+        throw new PermissionNotFoundException($this->getTranslator()->trans('mautic.core.permissions.mode.notfound', ['%mode%' => $mode]));
     }
 
     /**
@@ -301,6 +301,38 @@ class CorePermissions implements ResetInterface
         return (is_array($permission)) ? $result : $result[$permission];
     }
 
+    public function hasPublishAccessForEntity(FormEntity $entity, string $ownPermission, string $otherPermission): bool
+    {
+        $user = $this->userHelper->getUser();
+
+        if (!$user) {
+            return false;
+        }
+
+        $hasOwnPermission   = $this->isGranted($ownPermission);
+        $hasOtherPermission = $this->isGranted($otherPermission);
+
+        if (!$hasOwnPermission && !$hasOtherPermission) {
+            return false;
+        }
+
+        if ($hasOwnPermission && $entity->isNew()) {
+            return true;
+        }
+
+        $ownerId = method_exists($entity, 'getPermissionUser') ? (int) $entity->getPermissionUser() : (int) $entity->getCreatedBy();
+
+        if ($hasOwnPermission && !$entity->isNew() && $ownerId === (int) $user->getId()) {
+            return true;
+        }
+
+        if ($hasOtherPermission && !$entity->isNew() && $ownerId !== (int) $user->getId()) {
+            return true;
+        }
+
+        return false;
+    }
+
     /**
      * Checks if the user has access to the requested entity.
      *
@@ -335,14 +367,14 @@ class CorePermissions implements ResetInterface
 
         // Determine same role permission
         $sameRole = false;
-        
+
         // If a specific same role permission is provided, use it
         if (null === $sameRolePermission && !is_bool($ownPermission)) {
             $sameRolePermission = $this->toSameRolePermission($ownPermission);
         } elseif (null === $sameRolePermission && !is_bool($otherPermission)) {
             $sameRolePermission = $this->toSameRolePermission($otherPermission);
         }
-        
+
         if (null !== $sameRolePermission && !is_bool($sameRolePermission)) {
             if ($this->checkPermissionExists($sameRolePermission)) {
                 $sameRole = $this->isGranted($sameRolePermission);

@@ -39,9 +39,10 @@ class ReportController extends FormController
         $model = $this->getModel('report');
 
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('report:reports'), 'RETURN_ARRAY', null, true);
+        $permissionBase = 'report:reports';
+        $permissions    = $this->getStandardPermissions($permissionBase);
 
-        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['report:reports:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
+        if (!$this->hasStandardViewPermission($permissions, $permissionBase)) {
             return $this->accessDenied();
         }
 
@@ -55,7 +56,7 @@ class ReportController extends FormController
         $filter = ['string' => $search, 'force' => []];
         $request->getSession()->set('mautic.report.filter', $search);
 
-        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'report:reports:viewsamerole', 'r.createdBy');
+        $this->addStandardRoleBasedFilter($filter, $permissions, $permissionBase, 'r.createdBy');
 
         if (!$this->security->isAdmin()) {
             $filter['force'][] = ['column' => 'r.source', 'expr' => 'neq', 'value' => ReportSubscriber::CONTEXT_AUDIT_LOG];
@@ -436,7 +437,7 @@ class ReportController extends FormController
             return $this->accessDenied();
         }
 
-        if (!($entity instanceof Report)) {
+        if (!$entity instanceof Report) {
             $entity = $model->getEntity();
         }
 
@@ -697,6 +698,13 @@ class ReportController extends FormController
                     'dateRangeForm'          => $dateRangeForm->createView(),
                     'dynamicFilterForm'      => $dynamicFilterForm->createView(),
                     'enableExportPermission' => $this->security->isAdmin() || $this->security->isGranted('report:export:enable', 'MATCH_ONE'),
+                    'baseUrl'                => $this->generateUrl(
+                        'mautic_report_view',
+                        [
+                            'objectId'   => $objectId,
+                            'reportPage' => $reportPage,
+                        ]
+                    ),
                 ],
                 'contentTemplate' => $reportData['contentTemplate'],
                 'passthroughVars' => [

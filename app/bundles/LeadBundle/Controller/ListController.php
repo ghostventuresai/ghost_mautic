@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\LeadBundle\Controller;
 
 use Doctrine\ORM\EntityNotFoundException;
 use Mautic\CoreBundle\Controller\FormController;
+use Mautic\CoreBundle\Exception\DeleteEntitiesDependencyException;
+use Mautic\CoreBundle\Exception\DeleteEntityDependencyException;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Helper\InputHelper;
@@ -87,15 +91,14 @@ class ListController extends FormController
             'string' => $search,
         ];
 
-        $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tmpl       = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
+        $tableAlias = $model->getRepository()->getTableAlias();
 
         if (!$permissions[LeadPermissions::LISTS_VIEW_OTHER]) {
-            $tableAlias = $model->getRepository()->getTableAlias();
-            $this->addRoleBasedFilter(
+            $this->addStandardRoleBasedFilter(
                 $filter,
                 $permissions,
-                LeadPermissions::LISTS_VIEW_OTHER,
-                LeadPermissions::LISTS_VIEW_SAME_ROLE,
+                'lead:lists',
                 $tableAlias.'.createdBy',
                 [
                     ['column' => $tableAlias.'.isGlobal', 'expr' => 'eq', 'value' => 1],
@@ -103,7 +106,8 @@ class ListController extends FormController
             );
         }
 
-        [$count, $items] = $this->getIndexItems($start, $limit, $filter, $orderBy, $orderByDir);
+        $filter['force'][]   = ['column' => $tableAlias.'.deleted', 'expr' => 'isNull'];
+        [$count, $items]     = $this->getIndexItems($start, $limit, $filter, $orderBy, $orderByDir);
 
         if ($count && $count < ($start + 1)) {
             // the number of entities are now less then the current page so redirect to the last page
@@ -207,7 +211,7 @@ class ListController extends FormController
         $postActionVars = $this->getPostActionVars($request, $objectId);
 
         try {
-            $segment = $this->getSegment($objectId, LeadPermissions::LISTS_VIEW_OWN, LeadPermissions::LISTS_VIEW_OTHER);
+            $segment = $this->getSegment((int) $objectId, LeadPermissions::LISTS_VIEW_OWN, LeadPermissions::LISTS_VIEW_OTHER);
 
             return $this->createSegmentNewResponse(
                 $request,
@@ -218,7 +222,7 @@ class ListController extends FormController
                 $auditLogModel,
                 $postActionVars,
                 $this->generateUrl('mautic_segment_action', ['objectAction' => 'clone', 'objectId' => $objectId]),
-                $ignorePost
+                (bool) $ignorePost
             );
         } catch (AccessDeniedException) {
             return $this->accessDenied();
@@ -250,7 +254,7 @@ class ListController extends FormController
         $postActionVars = $this->getPostActionVars($request, $objectId);
 
         try {
-            $segment = $this->getSegment($objectId, LeadPermissions::LISTS_EDIT_OWN, LeadPermissions::LISTS_EDIT_OTHER);
+            $segment = $this->getSegment((int) $objectId, LeadPermissions::LISTS_EDIT_OWN, LeadPermissions::LISTS_EDIT_OTHER);
 
             if ($isNew) {
                 $segment->setNew();
@@ -420,9 +424,9 @@ class ListController extends FormController
                         ];
 
                         return $this->postActionRedirect($postActionVars);
-                    } else {
-                        return $this->viewAction($request, $segmentDependencies, $segmentCampaignShare, $segmentModel, $auditLogModel, $segment->getId());
                     }
+
+                    return $this->viewAction($request, $segmentDependencies, $segmentCampaignShare, $segmentModel, $auditLogModel, $segment->getId());
                 }
             } else {
                 // unlock the entity
@@ -489,8 +493,6 @@ class ListController extends FormController
      */
     public function deleteAction(Request $request, $objectId)
     {
-        /** @var ListModel $model */
-        $model     = $this->getModel('lead.list');
         $page      = $request->getSession()->get('mautic.segment.page', 1);
         $returnUrl = $this->generateUrl('mautic_segment_index', ['page' => $page]);
 
@@ -505,22 +507,6 @@ class ListController extends FormController
                 'mauticContent' => 'lead',
             ],
         ];
-
-        $dependents = $model->getSegmentsWithDependenciesOnSegment($objectId);
-
-        if (!empty($dependents)) {
-            $flashes[] = [
-                'type'    => 'error',
-                'msg'     => 'mautic.lead.list.error.cannot.delete',
-                'msgVars' => ['%segments%' => implode(', ', $dependents)],
-            ];
-
-            return $this->postActionRedirect(
-                array_merge($postActionVars, [
-                    'flashes' => $flashes,
-                ])
-            );
-        }
 
         if ('POST' === $request->getMethod()) {
             /** @var ListModel $model */
@@ -541,16 +527,24 @@ class ListController extends FormController
             } elseif ($model->isLocked($list)) {
                 return $this->isLocked($postActionVars, $list, 'lead.list');
             } else {
-                $model->deleteEntity($list);
-
-                $flashes[] = [
-                    'type'    => 'notice',
-                    'msg'     => 'mautic.core.notice.deleted',
-                    'msgVars' => [
-                        '%name%' => $list->getName(),
-                        '%id%'   => $objectId,
-                    ],
-                ];
+                try {
+                    $model->deleteEntity($list);
+                    $flashes[] = [
+                        'type'    => 'notice',
+                        'msg'     => 'mautic.core.notice.deleted',
+                        'msgVars' => [
+                            '%name%' => $list->getName(),
+                            '%id%'   => $objectId,
+                        ],
+                    ];
+                } catch (DeleteEntityDependencyException $deletedException) {
+                    foreach ($deletedException->getErrors() as $error) {
+                        $flashes[] = [
+                            'type' => 'error',
+                            'msg'  => $error,
+                        ];
+                    }
+                }
             }
         } // else don't do anything
 
@@ -564,7 +558,7 @@ class ListController extends FormController
     /**
      * Deletes a group of entities.
      */
-    public function batchDeleteAction(Request $request): Response
+    public function batchDeleteAction(Request $request, ListModel $model): Response
     {
         $page      = $request->getSession()->get('mautic.segment.page', 1);
         $returnUrl = $this->generateUrl('mautic_segment_index', ['page' => $page]);
@@ -581,24 +575,11 @@ class ListController extends FormController
         ];
 
         if ('POST' === $request->getMethod()) {
-            /** @var ListModel $model */
-            $model           = $this->getModel('lead.list');
-            $ids             = json_decode($request->query->get('ids', '{}'));
-            $canNotBeDeleted = $model->canNotBeDeleted($ids);
-
-            if (!empty($canNotBeDeleted)) {
-                $flashes[] = [
-                    'type'    => 'error',
-                    'msg'     => 'mautic.lead.list.error.cannot.delete.batch',
-                    'msgVars' => ['%segments%' => implode(', ', $canNotBeDeleted)],
-                ];
-            }
-
-            $toBeDeleted = array_diff($ids, array_keys($canNotBeDeleted));
-            $deleteIds   = [];
+            $ids       = json_decode($request->query->get('ids', '{}'));
+            $deleteIds = [];
 
             // Loop over the IDs to perform access checks pre-delete
-            foreach ($toBeDeleted as $objectId) {
+            foreach ($ids as $objectId) {
                 $entity = $model->getEntity($objectId);
 
                 if (null === $entity) {
@@ -618,19 +599,34 @@ class ListController extends FormController
                 }
             }
 
-            // Delete everything we are able to
-            if (!empty($deleteIds)) {
-                $entities = $model->deleteEntities($deleteIds);
+            if ($deleteIds) {
+                try {
+                    $deletedEntities = $model->deleteEntities($deleteIds);
+                } catch (DeleteEntitiesDependencyException $e) {
+                    $deletedEntities = $e->getDeletedEntities();
 
-                $flashes[] = [
-                    'type'    => 'notice',
-                    'msg'     => 'mautic.lead.list.notice.batch_deleted',
-                    'msgVars' => [
-                        '%count%' => count($entities),
-                    ],
-                ];
+                    if ($e->getUnableToDeleteEntities()) {
+                        $flashes[] = [
+                            'type'    => 'error',
+                            'msg'     => 'mautic.lead.list.error.cannot.delete.batch',
+                            'msgVars' => [
+                                '%segments%' => implode(', ', array_map(fn (LeadList $entity) => $entity->getName(), $e->getUnableToDeleteEntities())),
+                            ],
+                        ];
+                    }
+                }
+
+                if ($deletedEntities) {
+                    $flashes[] = [
+                        'type'    => 'notice',
+                        'msg'     => 'mautic.lead.list.notice.batch_deleted',
+                        'msgVars' => [
+                            '%count%' => count($deletedEntities),
+                        ],
+                    ];
+                }
             }
-        } // else don't do anything
+        }
 
         return $this->postActionRedirect(
             array_merge($postActionVars, [

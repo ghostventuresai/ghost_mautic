@@ -125,10 +125,11 @@ class CommonController extends AbstractController implements MauticController
             );
 
             $contentTemplate   = $event->getTemplate();
-            $parameters        = $event->getVars();
+            $parameters        = $event->getVars(); // @phpstan-ignore parameterByRef.type
         }
 
-        return $this->renderView($contentTemplate, $parameters);
+        // It's not uncommon that the vars are array of mixed. Not just strings. I beliveve this is Symfony's issue.
+        return $this->renderView($contentTemplate, $parameters); // @phpstan-ignore parameterByRef.type
     }
 
     /**
@@ -210,9 +211,9 @@ class CommonController extends AbstractController implements MauticController
 
         if ($request->isXmlHttpRequest()) {
             return new JsonResponse(['redirect' => $url]);
-        } else {
-            return $this->redirect($url);
         }
+
+        return $this->redirect($url);
     }
 
     /**
@@ -680,6 +681,10 @@ class CommonController extends AbstractController implements MauticController
      * - Else if view-same-role is granted, limits to users of the current role.
      * - Else limits to current user.
      * Always writes into 'where' so role constraints are not ignored when other where clauses exist.
+     *
+     * @param array<string, mixed>             $filter
+     * @param array<string, bool>              $permissions
+     * @param array<int, array<string, mixed>> $extraOrConditions
      */
     protected function addRoleBasedFilter(array &$filter, array $permissions, string $viewOtherKey, ?string $viewSameRoleKey, string $column, array $extraOrConditions = []): void
     {
@@ -695,7 +700,7 @@ class CommonController extends AbstractController implements MauticController
 
         $targetUserIds = [$this->user->getId()];
         if ($canViewSameRole) {
-            $roleId = $this->user->getRole()->getId();
+            $roleId                  = $this->user->getRole()->getId();
             static $roleUserIdsCache = [];
             if (!array_key_exists($roleId, $roleUserIdsCache)) {
                 $roleUserIdsCache[$roleId] = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
@@ -722,7 +727,7 @@ class CommonController extends AbstractController implements MauticController
             $filter['where'] = [];
         }
 
-        if (count($orConditions) === 1) {
+        if (1 === count($orConditions)) {
             $filter['where'][] = $orConditions[0];
         } else {
             $filter['where'][] = ['expr' => 'orX', 'val' => $orConditions];
@@ -730,7 +735,37 @@ class CommonController extends AbstractController implements MauticController
     }
 
     /**
+     * @return array<string, bool>
+     */
+    protected function getStandardPermissions(string $base, bool $includePublish = true): array
+    {
+        return (array) $this->security->isGranted($this->getStandardPermissionKeys($base, $includePublish), 'RETURN_ARRAY', null, true);
+    }
+
+    /**
+     * @param array<string, bool> $permissions
+     */
+    protected function hasStandardViewPermission(array $permissions, string $base): bool
+    {
+        return !empty($permissions[$base.':viewown'])
+            || !empty($permissions[$base.':viewsamerole'])
+            || !empty($permissions[$base.':viewother']);
+    }
+
+    /**
+     * @param array<string, mixed>             $filter
+     * @param array<string, bool>              $permissions
+     * @param array<int, array<string, mixed>> $extraOrConditions
+     */
+    protected function addStandardRoleBasedFilter(array &$filter, array $permissions, string $base, string $column, array $extraOrConditions = []): void
+    {
+        $this->addRoleBasedFilter($filter, $permissions, $base.':viewother', $base.':viewsamerole', $column, $extraOrConditions);
+    }
+
+    /**
      * Helper: build standard permission keys for a resource base.
+     *
+     * @return string[]
      */
     protected function getStandardPermissionKeys(string $base, bool $includePublish = true): array
     {

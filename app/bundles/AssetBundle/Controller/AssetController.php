@@ -25,20 +25,21 @@ class AssetController extends FormController
     public function indexAction(Request $request, CoreParametersHelper $parametersHelper, AssetModel $assetModel, int $page = 1)
     {
         // set some permissions
-        $permissions = $this->security->isGranted(
-            $this->getStandardPermissionKeys('asset:assets'),
-            'RETURN_ARRAY',
-            null,
-            true
-        );
+        $permissionBase = 'asset:assets';
+        $permissions    = $this->getStandardPermissions($permissionBase);
 
-        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['asset:assets:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
+        if (!$this->hasStandardViewPermission($permissions, $permissionBase)) {
             return $this->accessDenied();
         }
 
         $this->setListFilters();
 
-        $limit = $request->getSession()->get('mautic.asset.limit', $parametersHelper->get('default_assetlimit'));
+        // Remove the "default_assetlimit" in Mautic 8.
+        $limit = $request->getSession()->get(
+            'mautic.asset.limit',
+            $parametersHelper->get('default_assetlimit', $parametersHelper->get('default_pagelimit'))
+        );
+
         $start = (1 === $page) ? 0 : (($page - 1) * $limit);
         if ($start < 0) {
             $start = 0;
@@ -49,7 +50,7 @@ class AssetController extends FormController
 
         $filter = ['string' => $search, 'force' => []];
 
-        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'asset:assets:viewsamerole', 'a.createdBy');
+        $this->addStandardRoleBasedFilter($filter, $permissions, $permissionBase, 'a.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.asset.orderby', 'a.dateModified');
         $orderByDir = $request->getSession()->get('mautic.asset.orderbydir', $this->getDefaultOrderDirection());
@@ -170,7 +171,7 @@ class AssetController extends FormController
             'viewParameters' => [
                 'activeAsset' => $activeAsset,
                 'tmpl'        => $tmpl,
-                'permissions' => $this->security->isGranted($this->getStandardPermissionKeys('asset:assets'), 'RETURN_ARRAY', null, true),
+                'permissions' => $this->getStandardPermissions('asset:assets'),
                 'stats'       => [
                     'downloads' => [
                         'total'     => $activeAsset->getDownloadCount(),
@@ -357,7 +358,6 @@ class AssetController extends FormController
             'viewParameters' => [
                 'form'             => $form->createView(),
                 'activeAsset'      => $entity,
-                'assetDownloadUrl' => $model->generateUrl($entity),
                 'integrations'     => $integrations,
                 'startOnLocal'     => $entity->isLocal(),
                 'uploadEndpoint'   => $uploadEndpoint,

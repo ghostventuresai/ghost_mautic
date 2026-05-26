@@ -220,9 +220,12 @@ abstract class AbstractPermissions
                 switch ($perm) {
                     case 'editother':
                     case 'edit':
+                    case 'publishother':
+                    case 'publish':
                         $required = ['viewother', 'viewown'];
                         break;
                     case 'editsamerole':
+                    case 'publishsamerole':
                         $required = ['viewsamerole', 'viewown'];
                         break;
                     case 'deleteother':
@@ -231,13 +234,6 @@ abstract class AbstractPermissions
                         break;
                     case 'deletesamerole':
                         $required = ['editsamerole', 'viewsamerole', 'viewown'];
-                        break;
-                    case 'publishother':
-                    case 'publish':
-                        $required = ['viewother', 'viewown'];
-                        break;
-                    case 'publishsamerole':
-                        $required = ['viewsamerole', 'viewown'];
                         break;
                     case 'viewother':
                     case 'viewsamerole':

@@ -62,9 +62,10 @@ class FormController extends CommonFormController
     public function indexAction(Request $request, PageHelperFactoryInterface $pageHelperFactory, $page = 1)
     {
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('form:forms'), 'RETURN_ARRAY', null, true);
+        $permissionBase = 'form:forms';
+        $permissions    = $this->getStandardPermissions($permissionBase);
 
-        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['form:forms:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
+        if (!$this->hasStandardViewPermission($permissions, $permissionBase)) {
             return $this->accessDenied();
         }
 
@@ -79,7 +80,7 @@ class FormController extends CommonFormController
         $filter     = ['string' => $search, 'force' => []];
         $session->set('mautic.form.filter', $search);
 
-        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'form:forms:viewsamerole', 'f.createdBy');
+        $this->addStandardRoleBasedFilter($filter, $permissions, $permissionBase, 'f.createdBy');
 
         $orderBy    = $session->get('mautic.form.orderby', 'f.dateModified');
         $orderByDir = $session->get('mautic.form.orderbydir', $this->getDefaultOrderDirection());
@@ -602,16 +603,6 @@ class FormController extends CommonFormController
                         try {
                             $model->getRepository()->saveEntity($entity);
 
-                            // Ensure actions are compatible with form type
-                            if (!$entity->isStandalone()) {
-                                foreach ($actions as $actionId => $action) {
-                                    if (empty($customComponents['actions'][$action['type']]['allowCampaignForm'])) {
-                                        unset($actions[$actionId]);
-                                        $deletedActions[] = $actionId;
-                                    }
-                                }
-                            }
-
                             if (count($actions)) {
                                 // Now set and persist the actions
                                 $model->setActions($entity, $actions);
@@ -902,7 +893,7 @@ class FormController extends CommonFormController
             }
         }
 
-        return $this->editAction($request, $entity, true, true);
+        return $this->editAction($request, $entity, true);
     }
 
     /**

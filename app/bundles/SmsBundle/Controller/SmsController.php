@@ -2,6 +2,7 @@
 
 namespace Mautic\SmsBundle\Controller;
 
+use Doctrine\Common\Collections\Collection;
 use Mautic\CoreBundle\Controller\FormController;
 use Mautic\CoreBundle\Factory\PageHelperFactoryInterface;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
@@ -33,9 +34,10 @@ class SmsController extends FormController
         $model = $this->getModel('sms');
 
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('sms:smses'), 'RETURN_ARRAY', null, true);
+        $permissionBase = 'sms:smses';
+        $permissions    = $this->getStandardPermissions($permissionBase);
 
-        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['sms:smses:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
+        if (!$this->hasStandardViewPermission($permissions, $permissionBase)) {
             return $this->accessDenied();
         }
 
@@ -55,7 +57,10 @@ class SmsController extends FormController
 
         $filter = ['string' => $search];
 
-        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'sms:smses:viewsamerole', 'e.createdBy');
+        $this->addStandardRoleBasedFilter($filter, $permissions, $permissionBase, 'e.createdBy');
+
+        // Not to include translations
+        $filter['force'][] = ['column' => 'e.translationParent', 'expr' => 'isNull'];
 
         $orderBy    = $session->get('mautic.sms.orderby', 'e.name');
         $orderByDir = $session->get('mautic.sms.orderbydir', $this->getDefaultOrderDirection());
@@ -179,6 +184,13 @@ class SmsController extends FormController
         // Get click through stats
         $trackableLinks = $model->getSmsClickStats($sms->getId());
 
+        $translations = $sms->getTranslations();
+        if ($translations instanceof Collection) {
+            $translations = $translations->toArray();
+        }
+
+        [$translationParent, $translationChildren] = $translations;
+
         return $this->delegateView([
             'returnUrl'      => $this->generateUrl('mautic_sms_action', ['objectAction' => 'view', 'objectId' => $sms->getId()]),
             'viewParameters' => [
@@ -208,6 +220,10 @@ class SmsController extends FormController
                     ]
                 )->getContent(),
                 'dateRangeForm' => $dateRangeForm->createView(),
+                'translations'  => [
+                    'parent'   => $translationParent,
+                    'children' => $translationChildren,
+                ],
             ],
             'contentTemplate' => '@MauticSms/Sms/details.html.twig',
             'passthroughVars' => [

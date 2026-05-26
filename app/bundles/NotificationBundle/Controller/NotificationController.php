@@ -33,9 +33,10 @@ class NotificationController extends AbstractFormController
         $model = $this->getModel('notification');
 
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('notification:notifications'), 'RETURN_ARRAY', null, true);
+        $permissionBase = 'notification:notifications';
+        $permissions    = $this->getStandardPermissions($permissionBase);
 
-        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['notification:notifications:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
+        if (!$this->hasStandardViewPermission($permissions, $permissionBase)) {
             return $this->accessDenied();
         }
 
@@ -65,7 +66,7 @@ class NotificationController extends AbstractFormController
             ],
         ];
 
-        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'notification:notifications:viewsamerole', 'e.createdBy');
+        $this->addStandardRoleBasedFilter($filter, $permissions, $permissionBase, 'e.createdBy');
 
         $orderBy    = $session->get('mautic.notification.orderby', 'e.name');
         $orderByDir = $session->get('mautic.notification.orderbydir', 'DESC');

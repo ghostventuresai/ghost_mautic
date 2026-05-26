@@ -10,6 +10,7 @@ use Mautic\DynamicContentBundle\Model\DynamicContentModel;
 use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -20,7 +21,7 @@ class DynamicContentController extends FormController
 
     protected function getPermissions(): array
     {
-        return (array) $this->security->isGranted($this->getStandardPermissionKeys('dynamiccontent:dynamiccontents'), 'RETURN_ARRAY', null, true);
+        return $this->getStandardPermissions('dynamiccontent:dynamiccontents');
     }
 
     public function indexAction(Request $request, $page = 1)
@@ -29,7 +30,8 @@ class DynamicContentController extends FormController
 
         $permissions = $this->getPermissions();
 
-        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['dynamiccontent:dynamiccontents:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
+        $permissionBase = 'dynamiccontent:dynamiccontents';
+        if (!$this->hasStandardViewPermission($permissions, $permissionBase)) {
             return $this->accessDenied();
         }
 
@@ -53,7 +55,7 @@ class DynamicContentController extends FormController
             ],
         ];
 
-        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'dynamiccontent:dynamiccontents:viewsamerole', 'e.createdBy');
+        $this->addStandardRoleBasedFilter($filter, $permissions, $permissionBase, 'e.createdBy');
 
         $orderBy    = $request->getSession()->get('mautic.dynamicContent.orderby', 'e.name');
         $orderByDir = $request->getSession()->get('mautic.dynamicContent.orderbydir', 'DESC');
@@ -190,7 +192,7 @@ class DynamicContentController extends FormController
                         'passthroughVars' => $passthrough,
                     ]
                 );
-            } elseif ($valid && !$cancelled) {
+            } elseif ($valid) {
                 return $this->editAction($request, $entity->getId(), true);
             }
         }
@@ -416,9 +418,7 @@ class DynamicContentController extends FormController
     }
 
     /**
-     * Clone an entity.
-     *
-     * @return JsonResponse|\Symfony\Component\HttpFoundation\RedirectResponse|Response
+     * @return JsonResponse|RedirectResponse|Response
      */
     public function cloneAction(Request $request, $objectId)
     {

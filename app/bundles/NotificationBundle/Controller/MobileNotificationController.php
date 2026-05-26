@@ -33,9 +33,10 @@ class MobileNotificationController extends FormController
         $model = $this->getModel('notification');
 
         // set some permissions
-        $permissions = $this->security->isGranted($this->getStandardPermissionKeys('notification:mobile_notifications'), 'RETURN_ARRAY', null, true);
+        $permissionBase = 'notification:mobile_notifications';
+        $permissions    = $this->getStandardPermissions($permissionBase);
 
-        if (!$permissions[self::PERMISSION_VIEW_OWN] && !$permissions['notification:mobile_notifications:viewsamerole'] && !$permissions[self::PERMISSION_VIEW_OTHER]) {
+        if (!$this->hasStandardViewPermission($permissions, $permissionBase)) {
             return $this->accessDenied();
         }
 
@@ -59,10 +60,14 @@ class MobileNotificationController extends FormController
                     'col'  => 'mobile',
                     'val'  => 1,
                 ],
+                [
+                    'expr' => 'isNull',
+                    'col'  => 'translationParent',
+                ],
             ],
         ];
 
-        $this->addRoleBasedFilter($filter, $permissions, self::PERMISSION_VIEW_OTHER, 'notification:mobile_notifications:viewsamerole', 'e.createdBy');
+        $this->addStandardRoleBasedFilter($filter, $permissions, $permissionBase, 'e.createdBy');
 
         $orderBy    = $session->get('mautic.mobile_notification.orderby', 'e.name');
         $orderByDir = $session->get('mautic.mobile_notification.orderbydir', 'DESC');
@@ -193,6 +198,8 @@ class MobileNotificationController extends FormController
         // Get click through stats
         $trackableLinks = $model->getNotificationClickStats($notification->getId());
 
+        [$translationParent, $translationChildren] = $notification->getTranslations();
+
         return $this->delegateView([
             'returnUrl'      => $this->generateUrl('mautic_mobile_notification_action', ['objectAction' => 'view', 'objectId' => $notification->getId()]),
             'viewParameters' => [
@@ -221,6 +228,10 @@ class MobileNotificationController extends FormController
                     ]
                 )->getContent(),
                 'dateRangeForm' => $dateRangeForm->createView(),
+                'translations'  => [
+                    'parent'   => $translationParent,
+                    'children' => $translationChildren,
+                ],
             ],
             'contentTemplate' => '@MauticNotification/MobileNotification/details.html.twig',
             'passthroughVars' => [
