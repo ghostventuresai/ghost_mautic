@@ -187,8 +187,17 @@ class CorePermissionsTest extends \PHPUnit\Framework\TestCase
      */
     private function createUser(int $id, Role $role, array $activePermissions = []): User
     {
-        $user = new User();
-        $this->setEntityId($user, $id);
+        $user = new class($id) extends User {
+            public function __construct(private int $testId)
+            {
+                parent::__construct();
+            }
+
+            public function getId(): int
+            {
+                return $this->testId;
+            }
+        };
         $user->setRole($role);
         $user->setActivePermissions($activePermissions);
 
@@ -197,24 +206,16 @@ class CorePermissionsTest extends \PHPUnit\Framework\TestCase
 
     private function createRole(int $id): Role
     {
-        $role = new Role();
-        $this->setEntityId($role, $id);
-
-        return $role;
-    }
-
-    private function setEntityId(object $entity, int $id): void
-    {
-        $reflection = new \ReflectionObject($entity);
-        do {
-            if ($reflection->hasProperty('id')) {
-                $property = $reflection->getProperty('id');
-                $property->setValue($entity, $id);
-
-                return;
+        return new class($id) extends Role {
+            public function __construct(private int $testId)
+            {
+                parent::__construct();
             }
-        } while ($reflection = $reflection->getParentClass());
 
-        $this->fail(sprintf('Entity %s has no id property.', $entity::class));
+            public function getId(): int
+            {
+                return $this->testId;
+            }
+        };
     }
 }

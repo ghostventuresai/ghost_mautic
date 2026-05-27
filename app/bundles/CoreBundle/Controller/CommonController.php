@@ -17,6 +17,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\PageBundle\Model\PageModel;
+use Mautic\UserBundle\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -34,7 +35,10 @@ class CommonController extends AbstractController implements MauticController
 {
     use FormThemeTrait;
 
-    protected ?\Mautic\UserBundle\Entity\User $user;
+    private const VIEW_SAME_ROLE_SUFFIX = ':viewsamerole';
+    private const VIEW_OTHER_SUFFIX     = ':viewother';
+
+    protected ?User $user;
 
     /**
      * @param ModelFactory<object> $modelFactory
@@ -688,22 +692,36 @@ class CommonController extends AbstractController implements MauticController
      */
     protected function addRoleBasedFilter(array &$filter, array $permissions, string $viewOtherKey, ?string $viewSameRoleKey, string $column, array $extraOrConditions = []): void
     {
-        $hasViewOther = !empty($permissions[$viewOtherKey]);
-        if ($hasViewOther) {
+        if (!empty($permissions[$viewOtherKey])) {
             return;
         }
 
-        $canViewSameRole = false;
-        if ($viewSameRoleKey && isset($permissions[$viewSameRoleKey]) && $permissions[$viewSameRoleKey] && $this->user->getRole()) {
-            $canViewSameRole = true;
+        $orConditions = $this->getRoleBasedOrConditions(
+            $this->getRoleBasedUserIds($permissions, $viewSameRoleKey),
+            $column
+        );
+
+        if ($extraOrConditions) {
+            $orConditions = array_merge($orConditions, $extraOrConditions);
         }
 
+        $this->appendRoleBasedWhere($filter, $orConditions);
+    }
+
+    /**
+     * @param array<string, bool> $permissions
+     *
+     * @return array<int, int|string>
+     */
+    private function getRoleBasedUserIds(array $permissions, ?string $viewSameRoleKey): array
+    {
         $targetUserIds = [$this->user->getId()];
-        if ($canViewSameRole) {
+
+        if ($this->canViewSameRole($permissions, $viewSameRoleKey)) {
             $roleId                  = $this->user->getRole()->getId();
             static $roleUserIdsCache = [];
             if (!array_key_exists($roleId, $roleUserIdsCache)) {
-                $roleUserIdsCache[$roleId] = $this->doctrine->getRepository(\Mautic\UserBundle\Entity\User::class)->findUserIdsByRole($roleId);
+                $roleUserIdsCache[$roleId] = $this->doctrine->getRepository(User::class)->findUserIdsByRole($roleId);
             }
             $ids = $roleUserIdsCache[$roleId] ?: [];
             if ($ids) {
@@ -711,6 +729,26 @@ class CommonController extends AbstractController implements MauticController
             }
         }
 
+        return $targetUserIds;
+    }
+
+    /**
+     * @param array<string, bool> $permissions
+     */
+    private function canViewSameRole(array $permissions, ?string $viewSameRoleKey): bool
+    {
+        return null !== $viewSameRoleKey
+            && !empty($permissions[$viewSameRoleKey])
+            && null !== $this->user->getRole();
+    }
+
+    /**
+     * @param array<int, int|string> $targetUserIds
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function getRoleBasedOrConditions(array $targetUserIds, string $column): array
+    {
         $orConditions = [];
         if (count($targetUserIds) > 1) {
             foreach ($targetUserIds as $userId) {
@@ -719,10 +757,16 @@ class CommonController extends AbstractController implements MauticController
         } else {
             $orConditions[] = ['column' => $column, 'expr' => 'eq', 'value' => reset($targetUserIds)];
         }
-        if ($extraOrConditions) {
-            $orConditions = array_merge($orConditions, $extraOrConditions);
-        }
 
+        return $orConditions;
+    }
+
+    /**
+     * @param array<string, mixed>             $filter
+     * @param array<int, array<string, mixed>> $orConditions
+     */
+    private function appendRoleBasedWhere(array &$filter, array $orConditions): void
+    {
         if (!isset($filter['where'])) {
             $filter['where'] = [];
         }
@@ -748,8 +792,8 @@ class CommonController extends AbstractController implements MauticController
     protected function hasStandardViewPermission(array $permissions, string $base): bool
     {
         return !empty($permissions[$base.':viewown'])
-            || !empty($permissions[$base.':viewsamerole'])
-            || !empty($permissions[$base.':viewother']);
+            || !empty($permissions[$base.self::VIEW_SAME_ROLE_SUFFIX])
+            || !empty($permissions[$base.self::VIEW_OTHER_SUFFIX]);
     }
 
     /**
@@ -759,7 +803,7 @@ class CommonController extends AbstractController implements MauticController
      */
     protected function addStandardRoleBasedFilter(array &$filter, array $permissions, string $base, string $column, array $extraOrConditions = []): void
     {
-        $this->addRoleBasedFilter($filter, $permissions, $base.':viewother', $base.':viewsamerole', $column, $extraOrConditions);
+        $this->addRoleBasedFilter($filter, $permissions, $base.self::VIEW_OTHER_SUFFIX, $base.self::VIEW_SAME_ROLE_SUFFIX, $column, $extraOrConditions);
     }
 
     /**
@@ -771,8 +815,8 @@ class CommonController extends AbstractController implements MauticController
     {
         $keys = [
             $base.':viewown',
-            $base.':viewsamerole',
-            $base.':viewother',
+            $base.self::VIEW_SAME_ROLE_SUFFIX,
+            $base.self::VIEW_OTHER_SUFFIX,
             $base.':create',
             // aggregate keys used by templates
             $base.':edit',

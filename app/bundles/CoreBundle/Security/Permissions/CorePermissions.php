@@ -349,70 +349,106 @@ class CorePermissions implements ResetInterface
             return false;
         }
 
-        // Preserve original parameter for potential lazy owner lookup later
-        $ownerParam = $ownerId;
+        [$own, $other] = $this->getOwnerPermissions($ownPermission, $otherPermission);
+        $sameRole      = $this->isSameRoleGranted($ownPermission, $otherPermission, $sameRolePermission);
+        $ownerIdInt    = ($ownerId instanceof User) ? (int) $ownerId->getId() : (int) $ownerId;
 
+        return $this->hasEntityAccessForOwner($user, $ownerId, $ownerIdInt, $own, $other, $sameRole);
+    }
+
+    /**
+     * @param string|bool $ownPermission
+     * @param string|bool $otherPermission
+     *
+     * @return array{0: bool, 1: bool}
+     */
+    private function getOwnerPermissions($ownPermission, $otherPermission): array
+    {
         if (!is_bool($ownPermission) && !is_bool($otherPermission)) {
             $permissions = $this->isGranted(
                 [$ownPermission, $otherPermission],
                 'RETURN_ARRAY'
             );
 
-            $own   = $permissions[$ownPermission];
-            $other = $permissions[$otherPermission];
-        } else {
-            $own   = !is_bool($ownPermission) ? $this->isGranted($ownPermission) : $ownPermission;
-            $other = !is_bool($otherPermission) ? $this->isGranted($otherPermission) : $otherPermission;
+            return [$permissions[$ownPermission], $permissions[$otherPermission]];
         }
 
-        // Determine same role permission
-        $sameRole = false;
+        return [
+            !is_bool($ownPermission) ? $this->isGranted($ownPermission) : $ownPermission,
+            !is_bool($otherPermission) ? $this->isGranted($otherPermission) : $otherPermission,
+        ];
+    }
 
-        // If a specific same role permission is provided, use it
-        if (null === $sameRolePermission && !is_bool($ownPermission)) {
-            $sameRolePermission = $this->toSameRolePermission($ownPermission);
-        } elseif (null === $sameRolePermission && !is_bool($otherPermission)) {
-            $sameRolePermission = $this->toSameRolePermission($otherPermission);
+    /**
+     * @param string|bool      $ownPermission
+     * @param string|bool      $otherPermission
+     * @param string|bool|null $sameRolePermission
+     */
+    private function isSameRoleGranted($ownPermission, $otherPermission, $sameRolePermission): bool
+    {
+        $sameRolePermission = $this->resolveSameRolePermission($ownPermission, $otherPermission, $sameRolePermission);
+
+        if (is_bool($sameRolePermission)) {
+            return $sameRolePermission;
         }
 
-        if (null !== $sameRolePermission && !is_bool($sameRolePermission)) {
-            if ($this->checkPermissionExists($sameRolePermission)) {
-                $sameRole = $this->isGranted($sameRolePermission);
-            }
-        } elseif (is_bool($sameRolePermission)) {
-            $sameRole = $sameRolePermission;
+        return null !== $sameRolePermission
+            && $this->checkPermissionExists($sameRolePermission)
+            && $this->isGranted($sameRolePermission);
+    }
+
+    /**
+     * @param string|bool      $ownPermission
+     * @param string|bool      $otherPermission
+     * @param string|bool|null $sameRolePermission
+     *
+     * @return string|bool|null
+     */
+    private function resolveSameRolePermission($ownPermission, $otherPermission, $sameRolePermission)
+    {
+        if (null !== $sameRolePermission) {
+            return $sameRolePermission;
         }
 
-        $currentUser = $this->userHelper->getUser();
-        $ownerIdInt  = ($ownerParam instanceof User) ? (int) $ownerParam->getId() : (int) $ownerParam;
+        if (!is_bool($ownPermission)) {
+            return $this->toSameRolePermission($ownPermission);
+        }
 
-        if (0 === $ownerIdInt) {
+        return !is_bool($otherPermission) ? $this->toSameRolePermission($otherPermission) : null;
+    }
+
+    /**
+     * @param User|int $ownerParam
+     */
+    private function hasEntityAccessForOwner(User $currentUser, $ownerParam, int $ownerId, bool $own, bool $other, bool $sameRole): bool
+    {
+        if (0 === $ownerId) {
             // Owner unknown: only 'other' should allow access. Same-role needs an owner context.
             return $other;
         }
 
-        if ($own && (int) $currentUser->getId() === $ownerIdInt) {
+        if ($own && (int) $currentUser->getId() === $ownerId) {
             return true;
         }
 
-        if ($other && (int) $currentUser->getId() !== $ownerIdInt) {
+        if ($other && (int) $currentUser->getId() !== $ownerId) {
             return true;
         }
 
-        if ($sameRole) {
-            $ownerUser = null;
-            if ($ownerParam instanceof User) {
-                $ownerUser = $ownerParam;
-            } elseif ($ownerIdInt) {
-                $ownerUser = $this->userRepository->find($ownerIdInt);
-            }
+        return $sameRole && $this->ownerHasSameRole($currentUser, $ownerParam, $ownerId);
+    }
 
-            if ($ownerUser instanceof User && $ownerUser->getRole() && $currentUser->getRole() && $ownerUser->getRole()->getId() === $currentUser->getRole()->getId()) {
-                return true;
-            }
-        }
+    /**
+     * @param User|int $ownerParam
+     */
+    private function ownerHasSameRole(User $currentUser, $ownerParam, int $ownerId): bool
+    {
+        $ownerUser = $ownerParam instanceof User ? $ownerParam : $this->userRepository->find($ownerId);
 
-        return false;
+        return $ownerUser instanceof User
+            && $ownerUser->getRole()
+            && $currentUser->getRole()
+            && $ownerUser->getRole()->getId() === $currentUser->getRole()->getId();
     }
 
     private function toSameRolePermission(string $permission): ?string
