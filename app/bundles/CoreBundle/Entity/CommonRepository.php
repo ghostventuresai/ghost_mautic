@@ -1835,7 +1835,7 @@ class CommonRepository extends ServiceEntityRepository
         [$alias, $column] = $this->splitColumnAlias($column);
 
         if (in_array($column, $properties, true)) {
-            $column = strtolower((string) preg_replace('/(?<=\\w)(?=[A-Z])/', '_$1', $column));
+            $column = strtolower((string) preg_replace('/(?<=\\w)(?=[A-Z])/', '_', $column));
         }
 
         return '' !== $alias ? $alias.'.'.$column : $column;
