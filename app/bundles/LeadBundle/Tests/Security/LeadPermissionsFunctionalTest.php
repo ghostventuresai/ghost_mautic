@@ -25,7 +25,10 @@ final class LeadPermissionsFunctionalTest extends MauticMysqlTestCase
         $this->assertEquals(1, $leadPermissionTab->count());
 
         $leadsRole = $crawler->filter('input[name="role[permissions][lead:leads][]"]');
-        $this->assertEquals(8, $leadsRole->count());
+        $this->assertEquals(11, $leadsRole->count());
+        $this->assertContains('viewsamerole', $leadsRole->extract(['value']));
+        $this->assertContains('editsamerole', $leadsRole->extract(['value']));
+        $this->assertContains('deletesamerole', $leadsRole->extract(['value']));
 
         $listsRole = $crawler->filter('input[name="role[permissions][lead:lists][]"]');
         $this->assertEquals(10, $listsRole->count());
