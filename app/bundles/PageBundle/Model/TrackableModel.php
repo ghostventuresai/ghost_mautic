@@ -304,12 +304,24 @@ class TrackableModel extends AbstractCommonModel
             // For HTML, replace only the links; leaving the link text (if a URL) intact
             foreach ($this->contentReplacements['second_pass'] as $search => $replace) {
                 // Make the search regular expression match both "&" and "&amp;".
-                $search  = preg_quote($search, '/');
-                $search  = str_replace('&amp;', '&', $search);
-                $search  = str_replace('&', '(?:&|&amp;)', $search);
-                $content = preg_replace(
-                    '/<(.*?) href=(["\'])'.$search.'(.*?)\\2(.*?)>/i',
-                    '<$1 href=$2'.$replace.'$3$2$4>',
+                // @aivie preg_replace_callback + isInDoNotTrack guard: https://github.com/mautic/mautic/issues/16050
+                $searchPattern = preg_quote($search, '/');
+                $searchPattern = str_replace('&amp;', '&', $searchPattern);
+                $searchPattern = str_replace('&', '(?:&|&amp;)', $searchPattern);
+                $content       = preg_replace_callback(
+                    '/<(.*?) href=(["\'])'.$searchPattern.'(.*?)\\2(.*?)>/i',
+                    function (array $m) use ($search, $replace): string {
+                        // $m[3] is any suffix after the tracked URL base (e.g. "contact/?ref=a&amp;b=1"
+                        // when search="https://example.com/" and href contains query params).
+                        // Decode HTML entities so raw href suffixes (&amp;) match normalized URLs
+                        // in the do-not-track list (which are stored with plain &).
+                        $fullHref = html_entity_decode($search.$m[3], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                        if ($this->isInDoNotTrack($fullHref)) {
+                            return $m[0];
+                        }
+
+                        return '<'.$m[1].' href='.$m[2].$replace.$m[3].$m[2].$m[4].'>';
+                    },
                     $content
                 );
             }
