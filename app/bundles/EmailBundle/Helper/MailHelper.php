@@ -1674,7 +1674,8 @@ class MailHelper
         $emailExists = $this->email && $this->email->getId();
 
         if ($emailExists) {
-            $stat->setEmail($this->email);
+            $reference = $this->entityManager->getReference(Email::class, (int) $this->email->getId());
+            $stat->setEmail($reference);
         }
 
         // Note if a lead
