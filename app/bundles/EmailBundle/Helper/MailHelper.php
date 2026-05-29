@@ -1227,10 +1227,16 @@ class MailHelper
 
         $this->email = $email;
 
+        $fromEmail      = $email->getFromAddress() ?? $this->coreParametersHelper->get('mailer_from_email', '');
+        $fromName       = $email->getFromName() ?? $this->coreParametersHelper->get('mailer_from_name', '');
+        $replyToAddress = $email->getReplyToAddress() ?? $this->coreParametersHelper->get('mailer_reply_to_email', '');
+        $this->setFrom($fromEmail, $fromName);
+        $this->setReplyTo($replyToAddress, '');
+
         $subject = $email->getSubject();
 
         // Set message settings from the email
-        $this->setSubject($subject);
+        $this->setSubject($subject ?? '');
 
         if ($allowBcc) {
             $bccAddress = $email->getBccAddress();
