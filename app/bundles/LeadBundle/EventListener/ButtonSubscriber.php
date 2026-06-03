@@ -28,6 +28,12 @@ class ButtonSubscriber implements EventSubscriberInterface
 
     public function injectViewButtons(CustomButtonEvent $event): void
     {
+        if (str_contains($event->getRoute(), 'mautic_company_index')) {
+            $this->injectCompanyBatchButton($event);
+
+            return;
+        }
+
         if (!str_contains($event->getRoute(), 'mautic_contact_index')) {
             return;
         }
@@ -102,6 +108,28 @@ class ButtonSubscriber implements EventSubscriberInterface
                 'iconClass' => 'ri-file-text-line',
             ],
             ButtonHelper::LOCATION_PAGE_ACTIONS
+        );
+    }
+
+    private function injectCompanyBatchButton(CustomButtonEvent $event): void
+    {
+        if (!$this->security->isGranted('lead:leads:editother')) {
+            return;
+        }
+
+        $event->addButton(
+            [
+                'attr'      => [
+                    'class'       => 'btn btn-default btn-sm btn-nospin',
+                    'data-toggle' => 'ajaxmodal',
+                    'data-target' => '#MauticSharedModal',
+                    'href'        => $this->router->generate('mautic_company_segments_batch_company_view'),
+                    'data-header' => $this->translator->trans('mautic.company_segments.action.change'),
+                ],
+                'btnText'   => $this->translator->trans('mautic.company_segments.action.change'),
+                'iconClass' => 'ri-pie-chart-line',
+            ],
+            ButtonHelper::LOCATION_BULK_ACTIONS
         );
     }
 }
