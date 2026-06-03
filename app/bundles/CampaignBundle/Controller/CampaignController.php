@@ -14,8 +14,10 @@ use Mautic\CampaignBundle\Entity\Summary;
 use Mautic\CampaignBundle\Entity\SummaryRepository;
 use Mautic\CampaignBundle\EventCollector\EventCollector;
 use Mautic\CampaignBundle\EventListener\CampaignActionJumpToEventSubscriber;
+use Mautic\CampaignBundle\Form\Type\CampaignShareType;
 use Mautic\CampaignBundle\Model\CampaignModel;
 use Mautic\CampaignBundle\Model\EventModel;
+use Mautic\CampaignBundle\Service\CampaignShareService;
 use Mautic\CampaignBundle\Service\PublishStateService;
 use Mautic\CoreBundle\Controller\AbstractStandardFormController;
 use Mautic\CoreBundle\Event\EntityExportEvent;
@@ -30,6 +32,7 @@ use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Service\FlashBag;
 use Mautic\CoreBundle\Translation\Translator;
 use Mautic\CoreBundle\Twig\Helper\DateHelper;
+use Mautic\EmailBundle\Helper\PlainTextHelper;
 use Mautic\FormBundle\Helper\FormFieldHelper;
 use Mautic\LeadBundle\Controller\EntityContactsTrait;
 use Psr\Log\LoggerInterface;
@@ -201,6 +204,147 @@ class CampaignController extends AbstractStandardFormController
         $assetList      = $assetListEvent->getList();
 
         return $this->handleExportDownload($exportHelper, $jsonOutput, $assetList, $exportFileName);
+    }
+
+    public function shareAction(Request $request, CampaignModel $campaignModel, CampaignShareService $shareService, ExportHelper $exportHelper, int $objectId): RedirectResponse|BinaryFileResponse|Response
+    {
+        if (!$this->security->isGranted('campaign:export:enable', 'MATCH_ONE')) {
+            return $this->accessDenied();
+        }
+
+        $campaign = $campaignModel->getEntity($objectId);
+
+        if (empty($campaign)) {
+            return $this->notFound();
+        }
+
+        $form = $this->createShareForm($campaign);
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            return $this->handleShareSubmission($form, $campaign, $shareService, $exportHelper, $objectId);
+        }
+
+        return $this->delegateView([
+            'viewParameters' => [
+                'form'         => $form->createView(),
+                'campaignName' => $campaign->getName(),
+                'campaignId'   => $campaign->getId(),
+            ],
+            'contentTemplate' => '@MauticCampaign/Campaign/share_form.html.twig',
+            'passthroughVars' => [
+                'mauticContent' => 'campaign',
+                'route'         => $this->generateUrl('mautic_campaign_action', [
+                    'objectAction' => 'share',
+                    'objectId'     => $objectId,
+                ]),
+            ],
+        ]);
+    }
+
+    private function createShareForm(Campaign $campaign): FormInterface
+    {
+        $mauticVersion = defined('MAUTIC_VERSION') ? MAUTIC_VERSION : '7.0';
+        if (preg_match('/^(\d+\.\d+)/', $mauticVersion, $matches)) {
+            $mauticVersion = $matches[1];
+        }
+
+        $campaignName = $campaign->getName() ?: '';
+        $headline     = mb_strlen($campaignName) > 60
+            ? mb_substr($campaignName, 0, 57).'...'
+            : $campaignName;
+
+        $description = (new PlainTextHelper(['width' => 0]))
+            ->setHtml($campaign->getDescription() ?: '')
+            ->getText();
+
+        return $this->createForm(CampaignShareType::class, [
+            'title'             => $campaignName,
+            'headline'          => $headline,
+            'description'       => $description,
+            'version'           => '1.0.0',
+            'worksWithVersions' => [$mauticVersion],
+            'languages'         => ['en'],
+        ]);
+    }
+
+    private function handleShareSubmission(FormInterface $form, Campaign $campaign, CampaignShareService $shareService, ExportHelper $exportHelper, int $objectId): RedirectResponse|BinaryFileResponse|Response
+    {
+        $formData = $form->getData();
+
+        $event = new EntityExportEvent(Campaign::ENTITY_NAME, $objectId);
+        $event = $this->dispatcher->dispatch($event);
+        $data  = $event->getEntities();
+
+        $assetListEvent = new AssetExportListEvent([$data]);
+        $assetListEvent = $this->dispatcher->dispatch($assetListEvent);
+        $assetList      = $assetListEvent->getList();
+
+        $metadata = $this->buildShareMetadata($formData);
+
+        $publishButton = $form->get('publish');
+        \assert($publishButton instanceof \Symfony\Component\Form\SubmitButton);
+
+        if ($publishButton->isClicked()) {
+            // The transient ZIP is fetched same-origin by the browser, then forwarded to the
+            // marketplace popup via postMessage. The marketplace never sees the Mautic URL,
+            // which sidesteps SSRF and firewall concerns of the previous pull-based flow.
+            $archiveUrl   = $shareService->share($campaign, $data, $assetList, $metadata);
+            $marketplace  = $shareService->getMarketplaceUrl();
+
+            return $this->delegateView([
+                'viewParameters' => [
+                    'archiveUrl'      => $archiveUrl,
+                    'marketplaceUrl'  => $marketplace,
+                    'campaignName'    => $campaign->getName(),
+                    'campaignId'      => $campaign->getId(),
+                ],
+                'contentTemplate' => '@MauticCampaign/Campaign/share_redirect.html.twig',
+                'passthroughVars' => ['mauticContent' => 'campaign'],
+            ]);
+        }
+
+        $date           = (new \DateTimeImmutable())->format(DateTimeHelper::FORMAT_DB);
+        $exportFileName = $this->translator->trans('mautic.campaign.campaign_export_file.name', ['%date%' => $date]);
+        $composerJson   = $shareService->buildComposerJson($campaign, $metadata);
+        $jsonOutput     = json_encode([$data], JSON_PRETTY_PRINT);
+        $filePath       = $exportHelper->writeToZipFile($jsonOutput, $assetList, '');
+        $shareService->addComposerJsonToZip($filePath, $composerJson);
+
+        return $exportHelper->downloadAsZip($filePath, $exportFileName);
+    }
+
+    /**
+     * @param array<string, mixed> $formData
+     *
+     * @return array<string, mixed>
+     */
+    private function buildShareMetadata(array $formData): array
+    {
+        $gallery = [];
+        for ($i = 1; $i <= 8; ++$i) {
+            $image = $formData['galleryImage'.$i] ?? null;
+            if (null !== $image) {
+                $gallery[] = [
+                    'image' => $image,
+                    'alt'   => $formData['galleryAlt'.$i] ?? '',
+                ];
+            }
+        }
+
+        return [
+            'title'             => $formData['title'],
+            'vendorName'        => $formData['vendorName'] ?? '',
+            'headline'          => $formData['headline'] ?? '',
+            'description'       => $formData['description'] ?? '',
+            'keywords'          => $formData['keywords'] ?? '',
+            'version'           => $formData['version'],
+            'worksWithVersions' => $formData['worksWithVersions'] ?? [],
+            'languages'         => $formData['languages'] ?? [],
+            'bannerImage'       => $formData['bannerImage'] ?? null,
+            'gallery'           => $gallery,
+            'price'             => $formData['price'] ?? null,
+        ];
     }
 
     public function batchExportAction(Request $request, ExportHelper $exportHelper): JsonResponse|BinaryFileResponse|Response

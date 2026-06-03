@@ -52,6 +52,7 @@ return [
                 'arguments' => [
                     'mautic.http.client',
                     'monolog.logger.mautic',
+                    'marketplace.service.config',
                 ],
             ],
         ],
@@ -60,7 +61,6 @@ return [
                 'class'     => Mautic\MarketplaceBundle\Service\PluginCollector::class,
                 'arguments' => [
                     'marketplace.api.connection',
-                    'marketplace.service.allowlist',
                 ],
             ],
             'marketplace.service.route_provider' => [
@@ -73,20 +73,13 @@ return [
                     'mautic.helper.core_parameters',
                 ],
             ],
-            'marketplace.service.allowlist' => [
-                'class'     => Mautic\MarketplaceBundle\Service\Allowlist::class,
-                'arguments' => [
-                    'marketplace.service.config',
-                    'mautic.cache.provider',
-                    'mautic.http.client',
-                ],
-            ],
         ],
     ],
     // NOTE: when adding new parameters here, please add them to the developer documentation as well:
     'parameters' => [
-        Config::MARKETPLACE_ENABLED                     => true,
-        Config::MARKETPLACE_ALLOWLIST_URL               => 'https://raw.githubusercontent.com/mautic/marketplace-allowlist/main/allowlist.json',
-        Config::MARKETPLACE_ALLOWLIST_CACHE_TTL_SECONDS => 3600,
+        Config::MARKETPLACE_ENABLED                => true,
+        Config::MARKETPLACE_WEBSITE_URL            => 'https://marketplace.mautic.org',
+        Config::MARKETPLACE_API_BASE               => 'https://marketplace-api.mautic.org',
+        Config::MARKETPLACE_API_KEY                => 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBkbW5jYnBpbG54dHJod2FpdHRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ2NTM2MzcsImV4cCI6MjA3MDIyOTYzN30.zVl0eqXdkluLAMRGqf381peTk2TWyYkd01KRPseLlss',
     ],
 ];

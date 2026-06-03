@@ -8,6 +8,7 @@ use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Psr7\Request;
 use Mautic\MarketplaceBundle\Exception\ApiException;
+use Mautic\MarketplaceBundle\Service\Config;
 use Psr\Log\LoggerInterface;
 
 class Connection
@@ -15,6 +16,7 @@ class Connection
     public function __construct(
         private ClientInterface $httpClient,
         private LoggerInterface $logger,
+        private Config $config,
     ) {
     }
 
@@ -23,22 +25,41 @@ class Connection
      */
     public function getPlugins(int $page, int $limit, string $query = ''): array
     {
-        return $this->makeRequest("https://packagist.org/search.json?page={$page}&per_page={$limit}&type=mautic-plugin&q={$query}");
+        $offset      = ($page - 1) * $limit;
+        $queryParams = [
+            '_limit'  => $limit,
+            '_offset' => $offset,
+        ];
+        if ('' !== $query) {
+            $queryParams['_query'] = $query;
+        }
+        $url = $this->config->getApiBase().'/rest/v1/rpc/get_view?'.http_build_query($queryParams);
+
+        return $this->makeRequest($url);
     }
 
     /**
+     * @return mixed[]
+     *
      * @throws ApiException
      */
     public function getPackage(string $pluginName): array
     {
-        return $this->makeRequest("https://packagist.org/packages/{$pluginName}.json");
+        $url = $this->config->getApiBase().'/rest/v1/rpc/get_pack?'.http_build_query(['packag_name' => $pluginName]);
+
+        return $this->makeRequest($url);
     }
 
+    /**
+     * @return mixed[]
+     *
+     * @throws ApiException
+     */
     public function makeRequest(string $url): array
     {
         $this->logger->debug('About to query the Packagist API: '.$url);
 
-        $request  = new Request('GET', $url, $this->getHeaders());
+        $request = new Request('GET', $url, $this->getHeaders());
 
         try {
             $response = $this->httpClient->send($request);
@@ -59,6 +80,9 @@ class Connection
         return $payload;
     }
 
+    /**
+     * @return array<string, string>
+     */
     private function getHeaders(): array
     {
         return [
@@ -67,6 +91,8 @@ class Connection
             'Accept-Encoding' => 'gzip, deflate, br',
             'Connection'      => 'keep-alive',
             'User-Agent'      => 'Mautic Marketplace',
+            'apikey'          => $this->config->getApiKey(),
+            'Authorization'   => 'Bearer '.$this->config->getApiKey(),
         ];
     }
 }

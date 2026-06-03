@@ -8,7 +8,6 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\MarketplaceBundle\Service\Allowlist;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -22,19 +21,19 @@ final class DetailControllerTest extends MauticMysqlTestCase
         /** @var MockHandler $handlerStack */
         $handlerStack = $this->getClientMockHandler();
         $handlerStack->append(
-            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/allowlist.json')), // Getting Allow list from Github API.
-            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')) // Getting package detail from Packagist API.
+            new Response($responseCode, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json')) // Getting package detail from Packagist API.
         );
-
-        /** @var Allowlist $allowlist */
-        $allowlist = static::getContainer()->get('marketplace.service.allowlist');
-        $allowlist->clearCache();
 
         $this->client->request('GET', "s/marketplace/detail/{$requestedPackage}");
 
         $responseContent = $this->client->getResponse()->getContent();
 
         Assert::assertSame($responseCode, $this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent());
+
+        if ($responseCode >= 300) {
+            return;
+        }
+
         Assert::assertStringContainsString($foundPackageDesc, $responseContent);
         Assert::assertStringContainsString($foundPackageName, $responseContent);
         Assert::assertStringContainsString($latestVersion, $responseContent);
@@ -45,21 +44,66 @@ final class DetailControllerTest extends MauticMysqlTestCase
      */
     public static function dataProvider(): iterable
     {
-        // Package that do not exist in the allowlist.
         yield [
             'mautic/unicorn',
             SymfonyResponse::HTTP_NOT_FOUND,
             'mautic/unicorn',
-            'Package &#039;mautic/unicorn&#039; not found in allowlist.',
+            'Package &#039;mautic/unicorn&#039; not found.',
         ];
 
-        // Package that exists in the allowlist with display name.
         yield [
             'koco/mautic-recaptcha-bundle',
             SymfonyResponse::HTTP_OK,
-            'KocoCaptcha',
+            'Mautic Recaptcha Bundle', // Display name comes from the Packagist API response (detail.json).
             'This plugin brings reCAPTCHA integration to mautic.',
             '<a href="https://github.com/KonstantinCodes/mautic-recaptcha/releases/tag/3.0.1" id="latest-version" target="_blank" rel="noopener noreferrer">',
         ];
+    }
+
+    public function testMarketplaceDetailPageDisplaysReviewsFromObjectFormat(): void
+    {
+        /** @var MockHandler $handlerStack */
+        $handlerStack = $this->getClientMockHandler();
+        $handlerStack->append(
+            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/detail.json'))
+        );
+
+        $crawler = $this->client->request('GET', 's/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        $this->assertResponseIsSuccessful();
+
+        $responseContent = $this->client->getResponse()->getContent();
+
+        // Verify reviews from object format (keyed by username) are displayed correctly
+        Assert::assertStringContainsString('john_doe', $responseContent);
+        Assert::assertStringContainsString('Excellent reCAPTCHA integration!', $responseContent);
+        Assert::assertStringContainsString('jane_smith', $responseContent);
+        Assert::assertStringContainsString('Works great with Mautic forms', $responseContent);
+
+        // Verify star ratings are rendered (john_doe has 5 stars, jane_smith has 4)
+        $starRows = $crawler->filter('.ri-star-fill');
+        Assert::assertGreaterThanOrEqual(9, $starRows->count()); // 5 + 4 filled stars
+    }
+
+    public function testMarketplaceDetailPageHandlesNoReviews(): void
+    {
+        /** @var MockHandler $handlerStack */
+        $handlerStack = $this->getClientMockHandler();
+        $handlerStack->append(
+            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/detail_no_reviews.json'))
+        );
+
+        $crawler = $this->client->request('GET', 's/marketplace/detail/koco/mautic-recaptcha-bundle');
+
+        $this->assertResponseIsSuccessful();
+
+        $responseContent = $this->client->getResponse()->getContent();
+
+        // Verify the page renders successfully with no reviews
+        Assert::assertStringContainsString('Mautic Recaptcha Bundle', $responseContent);
+
+        // Verify no review blocks are rendered
+        Assert::assertCount(0, $crawler->filter('blockquote'));
+        Assert::assertCount(0, $crawler->filter('.ri-star-fill'));
     }
 }

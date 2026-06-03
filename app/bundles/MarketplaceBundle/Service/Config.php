@@ -8,11 +8,10 @@ use Mautic\CoreBundle\Helper\CoreParametersHelper;
 
 class Config
 {
-    public const MARKETPLACE_ENABLED                     = 'marketplace_enabled';
-
-    public const MARKETPLACE_ALLOWLIST_URL               = 'marketplace_allowlist_url';
-
-    public const MARKETPLACE_ALLOWLIST_CACHE_TTL_SECONDS = 'marketplace_allowlist_cache_ttl_seconds';
+    public const MARKETPLACE_ENABLED           = 'marketplace_enabled';
+    public const MARKETPLACE_WEBSITE_URL       = 'marketplace_website_url';
+    public const MARKETPLACE_API_BASE          = 'marketplace_api_base';
+    public const MARKETPLACE_API_KEY           = 'marketplace_api_key';
 
     public function __construct(
         private CoreParametersHelper $coreParametersHelper,
@@ -24,14 +23,19 @@ class Config
         return (bool) $this->coreParametersHelper->get(self::MARKETPLACE_ENABLED);
     }
 
-    public function getAllowlistUrl(): string
+    public function getMarketplaceWebsiteUrl(): string
     {
-        return $this->coreParametersHelper->get(self::MARKETPLACE_ALLOWLIST_URL);
+        return $this->coreParametersHelper->get(self::MARKETPLACE_WEBSITE_URL);
     }
 
-    public function getAllowlistCacheTtlSeconds(): int
+    public function getApiBase(): string
     {
-        return (int) $this->coreParametersHelper->get(self::MARKETPLACE_ALLOWLIST_CACHE_TTL_SECONDS, 3600);
+        return rtrim((string) $this->coreParametersHelper->get(self::MARKETPLACE_API_BASE), '/');
+    }
+
+    public function getApiKey(): string
+    {
+        return (string) $this->coreParametersHelper->get(self::MARKETPLACE_API_KEY);
     }
 
     public function isComposerEnabled(): bool

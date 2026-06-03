@@ -8,8 +8,6 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
 use Mautic\CoreBundle\Test\Guzzle\ClientMockTrait;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
-use Mautic\MarketplaceBundle\Service\Allowlist;
-use Mautic\MarketplaceBundle\Service\Config;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -17,16 +15,7 @@ final class ListControllerTest extends MauticMysqlTestCase
 {
     use ClientMockTrait;
 
-    protected function setUp(): void
-    {
-        if ('testMarketplaceListTableWithNoAllowList' === $this->name()) {
-            $this->configParams[Config::MARKETPLACE_ALLOWLIST_URL] = '0'; // Empty string results in null for some reason.
-        }
-
-        parent::setUp();
-    }
-
-    public function testMarketplaceListTableWithNoAllowList(): void
+    public function testMarketplaceListTable(): void
     {
         /** @var MockHandler $handlerStack */
         $handlerStack = $this->getClientMockHandler();
@@ -34,13 +23,9 @@ final class ListControllerTest extends MauticMysqlTestCase
             new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/list.json'))  // Getting the package list from Packagist API.
         );
 
-        /** @var Allowlist $allowlist */
-        $allowlist = static::getContainer()->get('marketplace.service.allowlist');
-        $allowlist->clearCache();
-
         $crawler = $this->client->request('GET', 's/marketplace');
 
-        Assert::assertTrue($this->client->getResponse()->isOk(), $this->client->getResponse()->getContent());
+        $this->assertResponseIsSuccessful();
 
         Assert::assertSame(
             [
@@ -57,35 +42,35 @@ final class ListControllerTest extends MauticMysqlTestCase
         );
     }
 
-    public function testMarketplaceListTableWithAllowList(): void
+    public function testMarketplaceListWithSearchQuery(): void
     {
-        $mockResults = json_decode(file_get_contents(__DIR__.'/../../ApiResponse/list.json'), true)['results'];
-
         /** @var MockHandler $handlerStack */
         $handlerStack = $this->getClientMockHandler();
         $handlerStack->append(
-            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/allowlist.json')), // Getting Allow list from Github API.
-            new Response(SymfonyResponse::HTTP_OK, [], json_encode(['results' => [$mockResults[1]]])), // mautic-recaptcha-bundle
-            new Response(SymfonyResponse::HTTP_OK, [], json_encode(['results' => [$mockResults[3]]])), // mautic-referrals-bundle
+            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/list.json'))
         );
 
-        /** @var Allowlist $allowlist */
-        $allowlist = static::getContainer()->get('marketplace.service.allowlist');
-        $allowlist->clearCache();
+        $crawler = $this->client->request('GET', 's/marketplace?search=recaptcha');
+
+        $this->assertResponseIsSuccessful();
+    }
+
+    public function testMarketplaceListHandlesEmptyResults(): void
+    {
+        /** @var MockHandler $handlerStack */
+        $handlerStack = $this->getClientMockHandler();
+        $handlerStack->append(
+            new Response(SymfonyResponse::HTTP_OK, [], file_get_contents(__DIR__.'/../../ApiResponse/list_empty.json'))
+        );
 
         $crawler = $this->client->request('GET', 's/marketplace');
 
-        Assert::assertTrue($this->client->getResponse()->isOk(), $this->client->getResponse()->getContent());
+        $this->assertResponseIsSuccessful();
 
+        // Verify no packages are displayed when API returns no results
         Assert::assertSame(
-            [
-                'KocoCaptcha',
-                'Mautic Referrals Bundle',
-            ],
-            array_map(
-                fn (string $dirtyPackageName) => trim($dirtyPackageName),
-                $crawler->filter('#marketplace-packages-table .package-name a')->extract(['_text'])
-            )
+            [],
+            $crawler->filter('#marketplace-packages-table .package-name a')->extract(['_text'])
         );
     }
 }
