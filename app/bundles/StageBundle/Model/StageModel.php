@@ -11,7 +11,11 @@ use Mautic\CoreBundle\Model\FormModel as CommonFormModel;
 use Mautic\CoreBundle\Model\GlobalSearchInterface;
 use Mautic\CoreBundle\Security\Permissions\CorePermissions;
 use Mautic\CoreBundle\Translation\Translator;
+use Mautic\LeadBundle\Entity\StagesChangeLog;
+use Mautic\LeadBundle\Entity\StagesChangeLogRepository;
 use Mautic\LeadBundle\Model\LeadModel;
+use Mautic\StageBundle\Entity\LeadStageLog;
+use Mautic\StageBundle\Entity\LeadStageLogRepository;
 use Mautic\StageBundle\Entity\Stage;
 use Mautic\StageBundle\Event\StageBuilderEvent;
 use Mautic\StageBundle\Event\StageEvent;
@@ -168,10 +172,47 @@ class StageModel extends CommonFormModel implements GlobalSearchInterface
         return $chart->render();
     }
 
-    /**
-     * @return array
-     */
-    public function getUserStages()
+    public function stageMerge(Stage $mainStage, Stage $secStage): Stage
+    {
+        $this->logger->debug('STAGE: Merging stages');
+
+        $mainStageId = $mainStage->getId();
+        $secStageId  = $secStage->getId();
+
+        if ($mainStageId === $secStageId) {
+            return $mainStage;
+        }
+
+        $this->em->beginTransaction();
+
+        try {
+            $this->em->getConnection()->createQueryBuilder()
+                ->update(MAUTIC_TABLE_PREFIX.'leads')
+                ->set('stage_id', (string) $mainStageId)
+                ->where('stage_id = '.(int) $secStageId)
+                ->executeStatement();
+
+            /** @var StagesChangeLogRepository $changeLogRepo */
+            $changeLogRepo = $this->em->getRepository(StagesChangeLog::class);
+            $changeLogRepo->updateStage($secStageId, $mainStageId);
+
+            /** @var LeadStageLogRepository $leadStageLogRepo */
+            $leadStageLogRepo = $this->em->getRepository(LeadStageLog::class);
+            $leadStageLogRepo->updateStage($secStageId, $mainStageId);
+
+            $this->deleteEntity($secStage);
+
+            $this->em->commit();
+        } catch (\Exception $e) {
+            $this->em->rollback();
+            $this->logger->error('STAGE: Error during merge: '.$e->getMessage());
+            throw $e;
+        }
+
+        return $mainStage;
+    }
+
+    public function getUserStages(): array
     {
         $user = (!$this->security->isGranted('stage:stages:viewother')) ?
             $this->userHelper->getUser() : false;
