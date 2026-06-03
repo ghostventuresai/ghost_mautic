@@ -10,6 +10,7 @@ use Mautic\FormBundle\Form\Type\FormFieldCheckboxGroupType;
 use Mautic\FormBundle\Form\Type\FormFieldEmailType;
 use Mautic\FormBundle\Form\Type\FormFieldTelType;
 use Mautic\FormBundle\FormEvents;
+use Mautic\FormBundle\Helper\PhoneCountryValidationHelper;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -113,19 +114,63 @@ class FormValidationSubscriber implements EventSubscriberInterface
     private function fieldTelValidation(Events\ValidationEvent $event): void
     {
         $field = $event->getField();
-        $value = $event->getValue();
 
-        if ('tel' === $field->getType() && !empty($field->getValidation()['international'])) {
-            $phoneUtil = PhoneNumberUtil::getInstance();
-            try {
-                $phoneUtil->parse($value, PhoneNumberUtil::UNKNOWN_REGION);
-            } catch (NumberParseException) {
-                if (!empty($field->getValidation()['international_validationmsg'])) {
-                    $event->failedValidation($field->getValidation()['international_validationmsg']);
-                } else {
-                    $event->failedValidation($this->translator->trans('mautic.form.submission.phone.invalid', [], 'validators'));
-                }
+        if ('tel' !== $field->getType()) {
+            return;
+        }
+
+        $validation = $field->getValidation();
+
+        if ($this->validatePhoneCountry($event, $validation)) {
+            return;
+        }
+
+        $this->validateInternationalPhone($event, $validation);
+    }
+
+    /**
+     * @param array<string, mixed> $validation
+     */
+    private function validatePhoneCountry(Events\ValidationEvent $event, array $validation): bool
+    {
+        if (empty($validation['country'])) {
+            return false;
+        }
+
+        $country     = (string) $validation['country'];
+        $countryCode = PhoneCountryValidationHelper::getCountryCodeFromName($country);
+
+        if (!$countryCode || PhoneCountryValidationHelper::isValidForCountry((string) $event->getValue(), $countryCode)) {
+            return false;
+        }
+
+        $message = $validation['country_validationmsg'] ?? $this->translator->trans('mautic.form.submission.phone.invalid_country', ['%country%' => $country], 'validators');
+        $event->failedValidation($message);
+
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed> $validation
+     */
+    private function validateInternationalPhone(Events\ValidationEvent $event, array $validation): void
+    {
+        if (empty($validation['international'])) {
+            return;
+        }
+
+        $phoneUtil = PhoneNumberUtil::getInstance();
+
+        try {
+            $phoneUtil->parse((string) $event->getValue(), PhoneNumberUtil::UNKNOWN_REGION);
+        } catch (NumberParseException) {
+            if (!empty($validation['international_validationmsg'])) {
+                $event->failedValidation($validation['international_validationmsg']);
+
+                return;
             }
+
+            $event->failedValidation($this->translator->trans('mautic.form.submission.phone.invalid', [], 'validators'));
         }
     }
 

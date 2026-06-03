@@ -227,4 +227,50 @@ final class FormValidationSubscriberTest extends \PHPUnit\Framework\TestCase
         self::assertFalse($event->isValid());
         self::assertSame('Blocked free email provider', $event->getInvalidReason());
     }
+
+    public function testCountryPhoneValidationFailsWithDefaultMessage(): void
+    {
+        $this->translator
+            ->method('trans')
+            ->with('mautic.form.submission.phone.invalid_country', ['%country%' => 'United States'], 'validators')
+            ->willReturn('Please enter a valid United States phone number.');
+
+        $field = new Field();
+        $field->setType('tel');
+        $field->setValidation(['country' => 'United States']);
+
+        $event = new ValidationEvent($field, '+5511999999999');
+        $this->subscriber->onFormValidate($event);
+
+        self::assertFalse($event->isValid());
+        self::assertSame('Please enter a valid United States phone number.', $event->getInvalidReason());
+    }
+
+    public function testCountryPhoneValidationUsesCustomMessage(): void
+    {
+        $field = new Field();
+        $field->setType('tel');
+        $field->setValidation([
+            'country'               => 'United States',
+            'country_validationmsg' => 'Use a US phone number.',
+        ]);
+
+        $event = new ValidationEvent($field, '+5511999999999');
+        $this->subscriber->onFormValidate($event);
+
+        self::assertFalse($event->isValid());
+        self::assertSame('Use a US phone number.', $event->getInvalidReason());
+    }
+
+    public function testCountryPhoneValidationAllowsMatchingCountry(): void
+    {
+        $field = new Field();
+        $field->setType('tel');
+        $field->setValidation(['country' => 'United States']);
+
+        $event = new ValidationEvent($field, '+12025550123');
+        $this->subscriber->onFormValidate($event);
+
+        self::assertTrue($event->isValid());
+    }
 }
