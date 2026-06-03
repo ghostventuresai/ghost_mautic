@@ -11,6 +11,9 @@ use Symfony\Component\HttpFoundation\Request;
 
 class RoleControllerFunctionalTest extends MauticMysqlTestCase
 {
+    private const ROLE_NAME_FIELD        = 'role[name]';
+    private const ROLE_DESCRIPTION_FIELD = 'role[description]';
+
     public function testNewRoleAction(): void
     {
         $crawler    = $this->client->request(Request::METHOD_GET, '/s/roles/new');
@@ -20,8 +23,8 @@ class RoleControllerFunctionalTest extends MauticMysqlTestCase
         $desc = 'Role Description';
 
         $form = $saveButton->form();
-        $form['role[name]']->setValue($name);
-        $form['role[description]']->setValue($desc);
+        $form[self::ROLE_NAME_FIELD]->setValue($name);
+        $form[self::ROLE_DESCRIPTION_FIELD]->setValue($desc);
 
         $this->client->submit($form);
         $this->assertTrue($this->client->getResponse()->isOk(), $this->client->getResponse()->getContent());
@@ -45,12 +48,44 @@ class RoleControllerFunctionalTest extends MauticMysqlTestCase
         $updatedName = 'Test Role Updated';
 
         $form = $saveButton->form();
-        $form['role[name]']->setValue($updatedName);
+        $form[self::ROLE_NAME_FIELD]->setValue($updatedName);
 
         $this->client->submit($form);
         $this->assertTrue($this->client->getResponse()->isOk());
 
         $this->assertStringContainsString($updatedName, $this->client->getResponse()->getContent());
+    }
+
+    public function testCloneRoleAction(): void
+    {
+        $this->client->request(Request::METHOD_GET, '/s/roles/new');
+        $this->assertTrue($this->client->getResponse()->isOk(), 'Precondition: user can access role creation');
+
+        $role = new Role();
+        $role->setName('Original Role');
+        $role->setDescription('Original Description');
+
+        $this->em->persist($role);
+        $this->em->flush();
+
+        $rolesBefore = $this->em->getRepository(Role::class)->count([]);
+
+        $crawler = $this->client->request(Request::METHOD_POST, '/s/roles/clone/'.$role->getId());
+        $this->assertTrue($this->client->getResponse()->isOk(), $this->client->getResponse()->getContent());
+
+        $newName      = 'Cloned Role';
+        $saveButton   = $crawler->selectButton('role[buttons][apply]');
+        $this->assertGreaterThan(0, $saveButton->count(), 'Expected Apply button on clone form');
+        $form         = $saveButton->form();
+        $form[self::ROLE_NAME_FIELD]->setValue($newName);
+        $this->client->submit($form);
+        $this->assertTrue($this->client->getResponse()->isOk(), $this->client->getResponse()->getContent());
+
+        $this->assertStringContainsString($newName, $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('Original Description', $this->client->getResponse()->getContent());
+
+        $rolesAfterCount = $this->em->getRepository(Role::class)->count([]);
+        $this->assertSame($rolesBefore + 1, $rolesAfterCount);
     }
 
     public function testIndexActionCanSortByUserCount(): void
