@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\Common\Collections\Order;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\ORM\QueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
@@ -286,8 +287,9 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
         }
 
         $q->where(
-            $q->expr()->in('cl.company_id', $companyIds)
+            $q->expr()->in('cl.company_id', ':companyIds')
         )
+            ->setParameter('companyIds', $companyIds, ArrayParameterType::INTEGER)
             ->groupBy('cl.company_id');
 
         $result = $q->executeQuery()->fetchAllAssociative();
@@ -358,9 +360,10 @@ class CompanyRepository extends CommonRepository implements CustomFieldRepositor
             ->join('c', MAUTIC_TABLE_PREFIX.'companies_leads', 'l', 'l.company_id = c.id')
             ->where(
                 $qb->expr()->and(
-                    $qb->expr()->in('l.lead_id', $contacts)
+                    $qb->expr()->in('l.lead_id', ':leadIds')
                 )
             )
+            ->setParameter('leadIds', $contacts, ArrayParameterType::INTEGER)
             ->addOrderBy('l.date_added', 'DESC') // primary should be [0]
             ->addOrderBy('l.company_id', 'DESC');
 

@@ -39,8 +39,9 @@ class CompanyLeadRepository extends CommonRepository
                     ->set('is_primary', 0);
 
                 $qb->where(
-                    $qb->expr()->in('lead_id', $contacts)
-                )->executeStatement();
+                    $qb->expr()->in('lead_id', ':leadIds')
+                )->setParameter('leadIds', $contacts, ArrayParameterType::INTEGER)
+                    ->executeStatement();
             }
         }
 
@@ -215,15 +216,17 @@ class CompanyLeadRepository extends CommonRepository
         $q->where($q->expr()->eq('cl.company_id', ':companyId'))
             ->setParameter('companyId', $company->getId())
             ->andWhere('cl.is_primary = 1');
-        $leadIds = $q->executeQuery()->fetchOne();
+        $leadIds = $q->executeQuery()->fetchFirstColumn();
         if (!empty($leadIds)) {
             $this->getEntityManager()->getConnection()->createQueryBuilder()
             ->update(MAUTIC_TABLE_PREFIX.'leads')
             ->set('company', ':company')
             ->setParameter('company', $company->getName())
             ->where(
-                $q->expr()->in('id', $leadIds)
-            )->executeStatement();
+                $q->expr()->in('id', ':leadIds')
+            )
+            ->setParameter('leadIds', $leadIds, ArrayParameterType::INTEGER)
+            ->executeStatement();
         }
     }
 
