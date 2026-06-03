@@ -1777,6 +1777,16 @@ class CommonRepository extends ServiceEntityRepository
     private function convertOrmPropertiesToColumns(array &$filters, array $properties): void
     {
         foreach ($filters as &$f) {
+            if (isset($f['group']) && is_array($f['group'])) {
+                foreach ($f['group'] as &$groupFilters) {
+                    if (is_array($groupFilters)) {
+                        $this->convertOrmPropertiesToColumns($groupFilters, $properties);
+                    }
+                }
+                unset($groupFilters);
+                continue;
+            }
+
             $key   = (isset($f['col'])) ? 'col' : 'column';
             $col   = $f[$key];
             $alias = '';
