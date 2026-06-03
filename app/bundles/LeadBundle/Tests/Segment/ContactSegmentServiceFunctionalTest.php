@@ -11,7 +11,12 @@ use Mautic\LeadBundle\Command\UpdateLeadListsCommand;
 use Mautic\LeadBundle\DataFixtures\ORM\LoadCompanyData;
 use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadData;
 use Mautic\LeadBundle\DataFixtures\ORM\LoadLeadListData;
+use Mautic\LeadBundle\Entity\Company;
+use Mautic\LeadBundle\Entity\CompanyLead;
+use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Entity\LeadList;
+use Mautic\LeadBundle\Entity\Tag;
+use Mautic\LeadBundle\Segment\ContactSegmentFilterCrate;
 use Mautic\LeadBundle\Segment\ContactSegmentService;
 use Mautic\LeadBundle\Segment\Exception\TableNotFoundException;
 use Mautic\LeadBundle\Tests\DataFixtures\ORM\LoadClickData;
@@ -22,7 +27,9 @@ use Mautic\LeadBundle\Tests\DataFixtures\ORM\LoadTagData;
 use Mautic\PageBundle\DataFixtures\ORM\LoadPageCategoryData;
 use Mautic\UserBundle\DataFixtures\ORM\LoadRoleData;
 use Mautic\UserBundle\DataFixtures\ORM\LoadUserData;
+use Mautic\UserBundle\Entity\User;
 use PHPUnit\Framework\Assert;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 /**
  * These tests cover same tests like \Mautic\LeadBundle\Tests\Model\ListModelFunctionalTest.
@@ -43,6 +50,8 @@ class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
     {
         parent::setUp();
 
+        $this->clearLoggedInUser();
+
         $this->fixtures = $this->loadFixtures(
             [
                 LoadCompanyData::class,
@@ -61,6 +70,8 @@ class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
             false
         )->getReferenceRepository();
 
+        $this->loginAdminUser();
+
         $this->contactSegmentService = static::getContainer()->get('mautic.lead.model.lead_segment_service');
     }
 
@@ -72,6 +83,70 @@ class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
                 'lead_lists',
             ]
         );
+    }
+
+    private function findLeadByReference(string $reference): Lead
+    {
+        /** @var Lead $lead */
+        $lead = $this->getReference($reference);
+        $lead = $this->em->getRepository(Lead::class)->find($lead->getId());
+        \assert($lead instanceof Lead);
+
+        return $lead;
+    }
+
+    private function clearLoggedInUser(): void
+    {
+        $tokenStorage = static::getContainer()->get('security.token_storage');
+        \assert($tokenStorage instanceof TokenStorageInterface);
+
+        $tokenStorage->setToken(null);
+        $this->client->getCookieJar()->clear();
+        $this->em->clear();
+    }
+
+    private function loginAdminUser(): void
+    {
+        $admin = $this->em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        \assert($admin instanceof User);
+
+        $this->loginUser($admin);
+    }
+
+    private function findCompanyByReference(string $reference): Company
+    {
+        /** @var Company $company */
+        $company = $this->getReference($reference);
+        $company = $this->em->getRepository(Company::class)->find($company->getId());
+        \assert($company instanceof Company);
+
+        return $company;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $filters
+     */
+    private function createSegment(array $filters, string $name, string $alias): LeadList
+    {
+        $segment = new LeadList();
+        $segment->setName($name)
+            ->setPublicName($name)
+            ->setAlias($alias)
+            ->setFilters($filters);
+        $this->em->persist($segment);
+        $this->em->flush();
+
+        return $segment;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function getSegmentLeadIds(LeadList $segment): array
+    {
+        $results = $this->contactSegmentService->getNewLeadListLeads($segment, []);
+
+        return array_map('intval', array_column($results[$segment->getId()], 'id'));
     }
 
     public function testSegmentCountIsCorrect(): void
@@ -130,6 +205,156 @@ class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
             'segment-not-having-company'                                         => 4,
             'has-email-and-visited-url'                                          => 4,
         ];
+    }
+
+    public function testSegmentMatchesSecondaryCompanyFields(): void
+    {
+        $lead = $this->findLeadByReference('lead-1');
+
+        $company = new Company();
+        $company->setDateAdded(new \DateTime());
+        $company->setName('Secondary Co');
+        $company->addUpdatedField('companycity', 'Codexville');
+        $this->em->persist($company);
+        $this->em->flush();
+
+        $companyLead = new CompanyLead();
+        $companyLead->setLead($lead);
+        $companyLead->setCompany($company);
+        $companyLead->setDateAdded(new \DateTime());
+        $companyLead->setPrimary(false);
+        $this->em->getRepository(CompanyLead::class)->saveEntity($companyLead);
+
+        $segment = $this->createSegment([
+            [
+                'glue'     => 'and',
+                'type'     => 'text',
+                'object'   => ContactSegmentFilterCrate::COMPANY_ALL_OBJECT,
+                'field'    => 'companycity',
+                'operator' => '=',
+                'filter'   => 'Codexville',
+                'display'  => '',
+            ],
+        ], 'Segment Secondary Company', 'segment-secondary-company');
+        $leadIds = $this->getSegmentLeadIds($segment);
+
+        Assert::assertContains($lead->getId(), $leadIds);
+
+        $primarySegment = $this->createSegment([
+            [
+                'glue'     => 'and',
+                'type'     => 'text',
+                'object'   => ContactSegmentFilterCrate::COMPANY_OBJECT,
+                'field'    => 'companycity',
+                'operator' => '=',
+                'filter'   => 'Codexville',
+                'display'  => '',
+            ],
+        ], 'Segment Primary Company', 'segment-primary-company');
+        $primaryLeadIds = $this->getSegmentLeadIds($primarySegment);
+
+        Assert::assertNotContains($lead->getId(), $primaryLeadIds);
+    }
+
+    public function testCompanyAllNegativeOperatorsExcludeContactsWithoutCompanies(): void
+    {
+        $leadWithCompany              = $this->findLeadByReference('lead-1');
+        $leadWithCompanyMatchingValue = $this->findLeadByReference('lead-0');
+        $leadWithoutCompany           = $this->findLeadByReference('lead-5');
+
+        $segment = $this->createSegment([
+            [
+                'glue'     => 'and',
+                'type'     => 'text',
+                'object'   => ContactSegmentFilterCrate::COMPANY_ALL_OBJECT,
+                'field'    => 'companycity',
+                'operator' => 'notLike',
+                'filter'   => 'Boston',
+                'display'  => '',
+            ],
+        ], 'Segment Company All Not Like', 'segment-company-all-not-like');
+        $leadIds = $this->getSegmentLeadIds($segment);
+
+        Assert::assertContains($leadWithCompany->getId(), $leadIds);
+        Assert::assertNotContains($leadWithCompanyMatchingValue->getId(), $leadIds);
+        Assert::assertNotContains($leadWithoutCompany->getId(), $leadIds);
+    }
+
+    public function testSegmentCanCombineContactAndCompanyTags(): void
+    {
+        $leadWithBothTags       = $this->findLeadByReference('lead-1');
+        $leadWithoutCompanyTag  = $this->findLeadByReference('lead-3');
+        $leadWithoutAnyCompany  = $this->findLeadByReference('lead-5');
+        $companyWithEnterprise  = $this->findCompanyByReference('company-1');
+
+        $vipTag        = new Tag('VIP');
+        $enterpriseTag = new Tag('Enterprise');
+
+        $leadWithBothTags->addTag($vipTag);
+        $leadWithoutCompanyTag->addTag($vipTag);
+        $companyWithEnterprise->addTag($enterpriseTag);
+
+        $this->em->persist($leadWithBothTags);
+        $this->em->persist($leadWithoutCompanyTag);
+        $this->em->persist($companyWithEnterprise);
+        $this->em->flush();
+
+        $segment = $this->createSegment([
+            [
+                'glue'     => 'and',
+                'type'     => 'tags',
+                'object'   => ContactSegmentFilterCrate::CONTACT_OBJECT,
+                'field'    => 'tags',
+                'operator' => 'in',
+                'filter'   => [$vipTag->getId()],
+                'display'  => '',
+            ],
+            [
+                'glue'     => 'and',
+                'type'     => 'tags',
+                'object'   => ContactSegmentFilterCrate::COMPANY_ALL_OBJECT,
+                'field'    => 'company_tags',
+                'operator' => 'in',
+                'filter'   => [$enterpriseTag->getId()],
+                'display'  => '',
+            ],
+        ], 'Segment Contact and Company Tags', 'segment-contact-company-tags');
+        $leadIds = $this->getSegmentLeadIds($segment);
+
+        Assert::assertContains($leadWithBothTags->getId(), $leadIds);
+        Assert::assertNotContains($leadWithoutCompanyTag->getId(), $leadIds);
+        Assert::assertNotContains($leadWithoutAnyCompany->getId(), $leadIds);
+    }
+
+    public function testCompanyTagsEmptyFilterExcludesContactsWithoutCompanies(): void
+    {
+        $leadWithTaggedCompany   = $this->findLeadByReference('lead-1');
+        $leadWithUntaggedCompany = $this->findLeadByReference('lead-3');
+        $leadWithoutCompany      = $this->findLeadByReference('lead-5');
+        $companyWithTag          = $this->findCompanyByReference('company-1');
+
+        $enterpriseTag = new Tag('Enterprise');
+        $companyWithTag->addTag($enterpriseTag);
+        $this->em->persist($companyWithTag);
+        $this->em->flush();
+
+        $segment = $this->createSegment([
+            [
+                'glue'     => 'and',
+                'type'     => 'tags',
+                'object'   => ContactSegmentFilterCrate::COMPANY_ALL_OBJECT,
+                'field'    => 'company_tags',
+                'operator' => 'empty',
+                'filter'   => '',
+                'display'  => '',
+            ],
+        ], 'Segment Company Tags Empty', 'segment-company-tags-empty');
+        $leadIds = $this->getSegmentLeadIds($segment);
+
+        Assert::assertNotContains($leadWithTaggedCompany->getId(), $leadIds);
+        Assert::assertContains($leadWithUntaggedCompany->getId(), $leadIds);
+        Assert::assertNotContains($leadWithoutCompany->getId(), $leadIds);
+        Assert::assertGreaterThan(1, count($leadIds));
     }
 
     public function testSegmentRebuildCommand(): void
@@ -239,9 +464,8 @@ class ContactSegmentServiceFunctionalTest extends MauticMysqlTestCase
         );
     }
 
-    private function getReference(string $name): LeadList
+    private function getReference(string $name): object
     {
-        /** @var LeadList $reference */
         $reference = $this->fixtures->getReference($name);
 
         return $reference;
