@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\MarketplaceBundle\DTO;
 
+use Mautic\MarketplaceBundle\Enum\PackageType;
+
 final class AllowlistEntry
 {
     public function __construct(
@@ -23,6 +25,10 @@ final class AllowlistEntry
          * Maximum Mautic version in semver format (e.g. 4.1.2).
          */
         public ?string $maximumMauticVersion,
+        /**
+         * Package type: mautic-plugin, mautic-theme, or mautic-campaign.
+         */
+        public string $type = PackageType::PLUGIN->value,
     ) {
     }
 
@@ -35,7 +41,8 @@ final class AllowlistEntry
             $array['package'],
             $array['display_name'] ?? '',
             $array['minimum_mautic_version'],
-            $array['maximum_mautic_version']
+            $array['maximum_mautic_version'],
+            $array['type'] ?? PackageType::PLUGIN->value
         );
     }
 
@@ -49,6 +56,7 @@ final class AllowlistEntry
             'display_name'           => $this->displayName,
             'minimum_mautic_version' => $this->minimumMauticVersion,
             'maximum_mautic_version' => $this->maximumMauticVersion,
+            'type'                   => $this->type,
         ];
     }
 }

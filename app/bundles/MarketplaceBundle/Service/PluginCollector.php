@@ -8,6 +8,7 @@ use Mautic\CoreBundle\Release\ThisRelease;
 use Mautic\MarketplaceBundle\Api\Connection;
 use Mautic\MarketplaceBundle\Collection\PackageCollection;
 use Mautic\MarketplaceBundle\DTO\AllowlistEntry;
+use Mautic\MarketplaceBundle\Enum\PackageType;
 
 class PluginCollector
 {
@@ -24,20 +25,52 @@ class PluginCollector
     ) {
     }
 
-    public function collectPackages(int $page, int $limit, string $query = ''): PackageCollection
+    public function collectPackages(int $page, int $limit, string $query = '', ?string $type = null): PackageCollection
     {
         $allowlist = $this->allowlist->getAllowList();
 
         if (!empty($allowlist)) {
             $this->allowlistedPackages = $this->filterAllowlistedPackagesForCurrentMauticVersion($allowlist->entries);
-            $payload                   = $this->getAllowlistedPackages($page, $limit);
+
+            if (null !== $type) {
+                $this->allowlistedPackages = $this->filterAllowlistedPackagesByType($this->allowlistedPackages, $type);
+            }
+
+            if (!empty($query)) {
+                $this->allowlistedPackages = $this->filterAllowlistedPackagesByName($this->allowlistedPackages, $query);
+            }
+
+            $payload = $this->getAllowlistedPackages($page, $limit);
         } else {
-            $payload = $this->connection->getPlugins($page, $limit, $query);
+            $payload = $this->connection->getPlugins($page, $limit, $query, $type ?? PackageType::PLUGIN->value);
         }
 
         $this->total = (int) $payload['total'];
 
         return PackageCollection::fromArray($payload['results']);
+    }
+
+    /**
+     * @param AllowlistEntry[] $entries
+     *
+     * @return AllowlistEntry[]
+     */
+    private function filterAllowlistedPackagesByName(array $entries, string $query): array
+    {
+        $query = strtolower($query);
+
+        return array_values(array_filter($entries, fn (AllowlistEntry $entry): bool => str_contains(strtolower($entry->package), $query)
+            || str_contains(strtolower($entry->displayName), $query)));
+    }
+
+    /**
+     * @param AllowlistEntry[] $entries
+     *
+     * @return AllowlistEntry[]
+     */
+    private function filterAllowlistedPackagesByType(array $entries, string $type): array
+    {
+        return array_values(array_filter($entries, fn (AllowlistEntry $entry): bool => $entry->type === $type));
     }
 
     public function getTotal(): int
@@ -102,7 +135,7 @@ class PluginCollector
                 continue;
             }
 
-            $payload = $this->connection->getPlugins(1, 1, $entry->package);
+            $payload = $this->connection->getPlugins(1, 1, $entry->package, $entry->type);
 
             if (isset($payload['results'][0])) {
                 $results[] = $payload['results'][0] + $entry->toArray();
