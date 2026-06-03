@@ -31,7 +31,7 @@
   }) %}
 {% endif %}
 
-{% if field.type not in ['checkboxgrp', 'radiogrp', 'textarea'] %}
+{% if field.type not in ['checkboxgrp', 'radiogrp', 'boolean', 'textarea'] %}
   {% set inputAttributes = inputAttributes|merge({
           'value': field.defaultValue|default(''),
   }) %}
@@ -83,6 +83,13 @@
         ]),
         'style': 'width: ' ~ field.fieldWidth
 }) %}
+
+{# Add boolean-specific class for boolean fields #}
+{% if field.type == 'boolean' %}
+  {% set containerAttributes = containerAttributes|merge({
+          'class': containerAttributes.class|merge(['mauticform-boolean']),
+  }) %}
+{% endif %}
 {% if field.parent and fields[field.parent] is defined %}
   {% set values = field.conditions.values|join('|') %}
 
@@ -129,7 +136,7 @@
 {# Setup list parsing #}
 {%- if list is defined or field.properties.syncList is defined or field.properties.list is defined or field.properties.optionList is defined -%}
   {%- set parseList = [] -%}
-  {%- set isBooleanList = false -%}
+  {%- set isBooleanList = (field.type == 'boolean') -%}
 
   {%- if
         (field.properties.syncList is defined and field.properties.syncList is not empty) and
@@ -200,7 +207,8 @@
   {%- endif -%}
 
   {%- if isBooleanList -%}
-    {%- set list = formFieldParseBooleanList(parseList) -%}
+    {# For boolean fields, preserve the original list structure to maintain boolean keys #}
+    {%- set list = parseList -%}
   {%- else -%}
     {%- set list = formFieldParseList(parseList) -%}
   {%- endif -%}
@@ -238,10 +246,18 @@
             'type': type,
             'value': listValue|e,
     }) %}
-    {% if field.defaultValue == listValue %}
-      {% set listInputAttributes = listInputAttributes|merge({
-              'checked': 'checked',
-      }) %}
+    
+    {# Add boolean-specific classes for positive/negative options #}
+    {% if field.type == 'boolean' %}
+      {% if listValue == '1' %}
+        {% set listInputAttributes = listInputAttributes|merge({
+                'class': listInputAttributes.class|default([])|merge(['mauticform-boolean-positive']),
+        }) %}
+      {% elseif listValue == '0' %}
+        {% set listInputAttributes = listInputAttributes|merge({
+                'class': listInputAttributes.class|default([])|merge(['mauticform-boolean-negative']),
+        }) %}
+      {% endif %}
     {% endif %}
 
     {% if wrapDiv %}<div class="mauticform-{{ containerType }}-row">{% endif %}

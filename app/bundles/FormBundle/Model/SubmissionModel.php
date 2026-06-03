@@ -265,6 +265,16 @@ class SubmissionModel extends CommonFormModel
             if (!empty($mappedField) && in_array($f->getMappedObject(), ['company', 'contact'])) {
                 $leadValue = $value;
 
+                if ('boolean' === $f->getType() && !empty($f->getProperties())) {
+                    $properties   = $f->getProperties();
+                    $onlyYesLabel = !empty($properties['yes']) && empty($properties['no']);
+                    $onlyNoLabel  = !empty($properties['no']) && empty($properties['yes']);
+
+                    if (($onlyYesLabel || $onlyNoLabel) && empty($value)) {
+                        $leadValue = $onlyNoLabel;
+                    }
+                }
+
                 $leadFieldMatches[$mappedField] = $leadValue;
             }
 
@@ -1209,9 +1219,14 @@ class SubmissionModel extends CommonFormModel
         return true;
     }
 
-    private function normalizeValue($value, Field $f): string
+    private function normalizeValue($value, Field $f): string|bool
     {
         $value = !is_array($value) ? [$value] : $value;
+
+        // boolean field normalization
+        if ('boolean' === $f->getType()) {
+            return !(empty($value) || (1 === count($value) && (null === $value[0] || '' === $value[0])));
+        }
 
         // select and multiselect normalization
         if ($properties = $f->getProperties()['list'] ?? null) {
