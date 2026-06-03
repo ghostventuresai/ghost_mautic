@@ -128,12 +128,18 @@
                     {{ item.getDescription()|purify }}
                 </td>
                 <td class="visible-md visible-lg">
-                    <a size="sm" class="label label-gray" href="{{ path('mautic_user_index',
-                        {'search' : (('mautic.user.user.searchcommand.role'|trans) ~ ':"' ~ item.getName() ~ '"')}) }}" data-toggle="ajax"{{ i.user_count == 0 ? 'disabled=disabled' : '' }}>
-                        {{ 'mautic.user.role.list.viewusers_count'|trans(
-                            {'%count%' : i.user_count}
-                        ) }}
-                    </a>
+                    {% include '@MauticCore/Helper/_tag.html.twig' with {
+                        tags: [{
+                            label: 'mautic.user.role.list.viewusers_count'|trans({'%count%': i.user_count}),
+                            color: 'gray',
+                            size: 'sm',
+                            attributes: {
+                                href: path('mautic_user_index', {'search': ('mautic.user.user.searchcommand.role'|trans) ~ ':"' ~ item.getName() ~ '"'}),
+                                'data-toggle': 'ajax',
+                                disabled: i.user_count == 0 ? 'disabled' : null
+                            }
+                        }]
+                    } %}
                 </td>
                 <td class="visible-md visible-lg">
                     {{ item.getId() }}
