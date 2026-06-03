@@ -1353,6 +1353,62 @@ Mautic.activateSearchAutocomplete = function (elId, modelName) {
     }
 };
 
+Mautic.isEnterKey = function (key) {
+    return key === 'Enter' || key === 13;
+};
+
+Mautic.isEscapeKey = function (key) {
+    return key === 'Escape' || key === 'Esc' || key === 27;
+};
+
+Mautic.isArrowDownKey = function (key) {
+    return key === 'ArrowDown' || key === 40;
+};
+
+Mautic.isArrowUpKey = function (key) {
+    return key === 'ArrowUp' || key === 38;
+};
+
+Mautic.isTabKey = function (key) {
+    return key === 'Tab' || key === 9;
+};
+
+Mautic.isSpaceKey = function (key) {
+    return key === ' ' || key === 'Spacebar' || key === 'Space' || key === 32;
+};
+
+Mautic.isBackspaceKey = function (key) {
+    return key === 'Backspace' || key === 8;
+};
+
+Mautic.getEventKey = function (event) {
+    return event.key || event.which || event.keyCode;
+};
+
+Mautic.isGlobalSearchInput = function (el) {
+    return mQuery(el).attr('id') === 'globalSearchInput';
+};
+
+
+/**
+ * Check whether the key event is a navigation key
+ * that should not trigger live search.
+ *
+ * @param {KeyboardEvent} event
+ * @returns {boolean}
+ */
+Mautic.isLiveSearchNavigationKey = function (event) {
+    const key = Mautic.getEventKey(event);
+
+    return (
+        Mautic.isArrowDownKey(key) ||
+        Mautic.isArrowUpKey(key)   ||
+        Mautic.isTabKey(key)       ||
+        Mautic.isEscapeKey(key)
+    );
+};
+
+
 /**
  * Activate live search feature
  *
@@ -1365,18 +1421,27 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
         return;
     }
 
+    let activeIndex = -1;
+
     //find associated button
     var btn = "button[data-livesearch-parent='" + mQuery(el).attr('id') + "']";
 
     mQuery(el).on('focus', function () {
         Mautic.currentSearchString = mQuery(this).val().trim();
     });
+
     mQuery(el).on('change keyup paste', {}, function (event) {
+        // Prevent LiveSearch from re-triggering on navigation keys
+        if (Mautic.isLiveSearchNavigationKey(event)) {
+            return;
+        }
+
         var searchStr = mQuery(el).val().trim();
 
-        var spaceKeyPressed = (event.which == 32 || event.keyCode == 32);
-        var enterKeyPressed = (event.which == 13 || event.keyCode == 13);
-        var deleteKeyPressed = (event.which == 8 || event.keyCode == 8);
+        const key = Mautic.getEventKey(event);
+        const spaceKeyPressed = Mautic.isSpaceKey(key);
+        const enterKeyPressed = Mautic.isEnterKey(key);
+        const deleteKeyPressed = Mautic.isBackspaceKey(key);
 
         if (!enterKeyPressed && Mautic.currentSearchString && Mautic.currentSearchString == searchStr) {
             return;
@@ -1406,8 +1471,11 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
             });
         }
 
+        let overlay = null;
         if (!deleteKeyPressed && overlayEnabled) {
-            var overlay = mQuery('<div />', {"class": "content-overlay"}).html(mQuery(el).attr('data-overlay-text'));
+            overlay = mQuery('<div />', {"class": "content-overlay"})
+                .html(mQuery(el).attr('data-overlay-text'));
+
             if (mQuery(el).attr('data-overlay-background')) {
                 overlay.css('background', mQuery(el).attr('data-overlay-background'));
             }
@@ -1416,12 +1484,22 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
             }
         }
 
-        //searchStr in MauticVars[liveCacheVar] ||
-        if ((!searchStr && MauticVars[searchStrVar].length) || diff >= 3 || spaceKeyPressed || enterKeyPressed) {
+        if ((!searchStr && MauticVars[searchStrVar].length)
+            || diff >= 3
+            || spaceKeyPressed
+            || enterKeyPressed
+        ) {
             MauticVars[searchStrVar] = searchStr;
             event.data.livesearch = true;
 
-            Mautic.filterList(event,
+            // Reset active index for global search
+            if (Mautic.isGlobalSearchInput(el)) {
+                activeIndex = -1;
+                mQuery('.gsearch--results-item', el).removeClass('active');
+            }
+
+            Mautic.filterList(
+                event,
                 mQuery(el).attr('id'),
                 mQuery(el).attr('data-action'),
                 target,
@@ -1429,7 +1507,7 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
                 overlayEnabled,
                 overlayTarget
             );
-        } else if (overlayEnabled) {
+        } else if (overlayEnabled && overlay) {
             if (!mQuery(overlayTarget + ' .content-overlay').length) {
                 mQuery(overlayTarget).prepend(overlay);
             }
@@ -1442,7 +1520,9 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
             MauticVars[searchStrVar] = searchStr;
 
             Mautic.filterButtonClicked = true;
-            Mautic.filterList(event,
+
+            Mautic.filterList(
+                event,
                 event.data.parent,
                 mQuery('#' + event.data.parent).attr('data-action'),
                 mQuery('#' + event.data.parent).attr('data-target'),
@@ -1458,6 +1538,63 @@ Mautic.activateLiveSearch = function (el, searchStrVar, liveCacheVar) {
             mQuery(btn).attr('data-livesearch-action', 'search');
             mQuery(btn + ' i').removeClass('ri-eraser-line').addClass('ri-search-line');
         }
+    }
+
+    /**
+     * Keyboard navigation for Global Search modal.
+     * Supports: ArrowUp, ArrowDown, Tab, Enter, Escape
+     */
+    if (Mautic.isGlobalSearchInput(el)) {
+        mQuery(el).off('keydown.globalSearchNav');
+
+        mQuery(el).on('keydown.globalSearchNav', function (e) {
+            const items = mQuery('#globalSearchResults .gsearch--results-item');
+            if (!items.length) return;
+
+            const key = Mautic.getEventKey(e);
+            switch (true) {
+                case Mautic.isArrowDownKey(key):
+                case Mautic.isTabKey(key):
+                    e.preventDefault();
+                    activeIndex = (activeIndex + 1) % items.length;
+                    break;
+
+                case Mautic.isArrowUpKey(key):
+                    e.preventDefault();
+                    activeIndex = (activeIndex - 1 + items.length) % items.length;
+                    break;
+
+                case Mautic.isEnterKey(key): {
+                    const link = items.eq(activeIndex).find('a').get(0);
+                    if (link) {
+                        link.click();
+                    }
+                    return;
+                }
+
+                case Mautic.isEscapeKey(key):
+                    mQuery('#gsearchModal').modal('hide');
+                    return;
+
+                default:
+                    return;
+            }
+
+            items.removeClass('active');
+
+            items.eq(activeIndex)
+                .addClass('active')
+                .get(0)
+                .scrollIntoView({ block: 'nearest' });
+        });
+
+        // Reset index on input change
+        mQuery(el).off('input.globalSearchNav');
+
+        mQuery(el).on('input.globalSearchNav', function () {
+            activeIndex = -1;
+            mQuery('#globalSearchResults .gsearch--results-item').removeClass('active');
+        });
     }
 };
 
