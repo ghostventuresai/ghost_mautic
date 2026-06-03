@@ -4,8 +4,10 @@ namespace Mautic\SmsBundle\Sms;
 
 use Mautic\LeadBundle\Entity\Lead;
 use Mautic\PluginBundle\Helper\IntegrationHelper;
+use Mautic\SmsBundle\Collection\RecipientCollection;
 use Mautic\SmsBundle\Entity\Stat;
 use Mautic\SmsBundle\Exception\PrimaryTransportNotEnabledException;
+use Mautic\SmsBundle\Helper\DTO\SmsRecipientDTO;
 
 class TransportChain
 {
@@ -65,6 +67,59 @@ class TransportChain
         }
 
         return $enabled[$this->primaryTransport];
+    }
+
+    /**
+     * @param RecipientCollection<SmsRecipientDTO> $collection
+     *
+     * @return RecipientCollection<SmsRecipientDTO>
+     *
+     * @throws PrimaryTransportNotEnabledException
+     */
+    public function sendBatchSms(RecipientCollection $collection, string $template): RecipientCollection
+    {
+        // If the transport support sending of bulk sms
+        if ($this->getPrimaryTransport() instanceof BulkTransportInterface) {
+            return $this->getPrimaryTransport()->sendBatchSms($collection, $template);
+        }
+
+        return $this->sendMessage($collection, $template);
+    }
+
+    /**
+     * @param RecipientCollection<SmsRecipientDTO> $collection
+     * @param array<mixed>                         $media
+     *
+     * @return RecipientCollection<SmsRecipientDTO>
+     */
+    public function sendMMS(RecipientCollection $collection, string $template, array $media = []): RecipientCollection
+    {
+        return $this->sendMessage($collection, $template, $media);
+    }
+
+    /**
+     * @param RecipientCollection<SmsRecipientDTO> $collection
+     * @param array<mixed>                         $media
+     *
+     * @return RecipientCollection<SmsRecipientDTO>
+     */
+    private function sendMessage(RecipientCollection $collection, string $template, array $media = []): RecipientCollection
+    {
+        // loops through contacts
+        foreach ($collection as $recipient) {
+            $substitutionData = $recipient->getSubstitutionData();
+            // replace all tokens
+            $content = str_replace(array_keys($substitutionData), array_values($substitutionData), $template);
+            // As of now media is only supported by twilio
+            if ($media && ($primaryTransport = $this->getPrimaryTransport()) instanceof MMSTransportInterface) {
+                $status = $primaryTransport->sendMms($recipient->getLead(), $content, $media);
+            } else {
+                $status  = $this->sendSms($recipient->getLead(), $content);
+            }
+            $recipient->setResult($status);
+        }
+
+        return $collection;
     }
 
     /**

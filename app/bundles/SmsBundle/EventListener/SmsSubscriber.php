@@ -6,7 +6,6 @@ use Mautic\AssetBundle\Helper\TokenHelper as AssetTokenHelper;
 use Mautic\CoreBundle\Event\TokenReplacementEvent;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\CoreBundle\Model\AuditLogModel;
-use Mautic\LeadBundle\Entity\Lead;
 use Mautic\LeadBundle\Helper\TokenHelper;
 use Mautic\PageBundle\Entity\Trackable;
 use Mautic\PageBundle\Helper\TokenHelper as PageTokenHelper;
@@ -73,7 +72,6 @@ class SmsSubscriber implements EventSubscriberInterface
 
     public function onTokenReplacement(TokenReplacementEvent $event): void
     {
-        /** @var Lead $lead */
         $lead         = $event->getLead();
         $content      = $event->getContent();
         $clickthrough = $event->getClickthrough();
@@ -101,11 +99,10 @@ class SmsSubscriber implements EventSubscriberInterface
                  * @var Trackable $trackable
                  */
                 foreach ($trackables as $token => $trackable) {
-                    $tokens[$token] = $this->trackableModel->generateTrackableUrl($trackable, $clickthrough, $shortenEnabled);
+                    $event->addToken($token, $this->trackableModel->generateTrackableUrl($trackable, $clickthrough, $shortenEnabled));
                 }
             }
 
-            $content = str_replace(array_keys($tokens), array_values($tokens), $content);
             foreach ($tokens as $token => $value) {
                 $event->addToken($token, $value);
             }
