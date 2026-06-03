@@ -100,6 +100,18 @@
             },
             'btnText': 'mautic.form.result.add_to_segment'|trans,
             'iconClass': 'ri-pie-chart-line',
+        },
+        {
+            'confirm': {
+                'message': 'mautic.form.result.markspam.confirm_batch'|trans,
+                'confirmText': 'mautic.form.result.markspam.batch'|trans,
+                'confirmAction': path('mautic_form_results_action', {'objectAction': 'batchMarkSpam', 'formId': form.id}),
+                'iconClass': 'ri-spam-2-line',
+                'btnText': 'mautic.form.result.markspam.batch'|trans,
+                'precheck': 'batchActionPrecheck',
+                'confirmCallback': 'executeBatchAction',
+                'id': 'batchMarkSpam',
+            }
         }
       ] %}
           {{- include('@MauticCore/Helper/list_toolbar.html.twig', {
