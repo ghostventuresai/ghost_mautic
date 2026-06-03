@@ -119,22 +119,28 @@ class EmailController extends FormController
             'prefix'  => 'theme',
         ];
 
+        // retrieve a list of categories
+        /** @var \Mautic\CategoryBundle\Model\CategoryModel $categoryModel */
+        $categoryModel                                                     = $this->getModel('category');
+        $categories                                                        = $categoryModel->getLookupResults('email', '', 0);
+        $categoryFilterPrefix                                              = $this->translator->trans('mautic.core.searchcommand.category');
+        $listFilters['filters']['groups']['mautic.core.filter.categories'] = [
+            'options' => $categories,
+            'prefix'  => $categoryFilterPrefix,
+        ];
+
         $currentFilters = $session->get('mautic.email.list_filters', []);
         $updatedFilters = $request->get('filters', false);
         $ignoreListJoin = true;
 
         if ($updatedFilters) {
-            // Filters have been updated
-
-            // Parse the selected values
             $newFilters     = [];
             $updatedFilters = json_decode($updatedFilters, true);
 
             if ($updatedFilters) {
                 foreach ($updatedFilters as $updatedFilter) {
-                    [$column, $filter] = explode(':', $updatedFilter);
-
-                    $newFilters[$column][] = $filter;
+                    [$column, $flt]        = explode(':', $updatedFilter);
+                    $newFilters[$column][] = $flt;
                 }
 
                 $currentFilters = $newFilters;
@@ -147,31 +153,31 @@ class EmailController extends FormController
         if (!empty($currentFilters)) {
             $listIds = $catIds = $templates = [];
             foreach ($currentFilters as $type => $typeFilters) {
-                switch ($type) {
-                    case 'list':
-                        $key = 'lists';
-                        break;
-                    case 'category':
-                        $key = 'categories';
-                        break;
-                    case 'theme':
-                        $key = 'themes';
-                        break;
+                if ($type === $categoryFilterPrefix) {
+                    $type = 'category';
                 }
+
+                $key = match ($type) {
+                    'list'     => 'lists',
+                    'category' => 'categories',
+                    'theme'    => 'themes',
+                    default    => $type,
+                };
 
                 $listFilters['filters']['groups']['mautic.core.filter.'.$key]['values'] = $typeFilters;
 
                 foreach ($typeFilters as $fltr) {
-                    switch ($type) {
-                        case 'list':
-                            $listIds[] = (int) $fltr;
-                            break;
-                        case 'category':
-                            $catIds[] = (int) $fltr;
-                            break;
-                        case 'theme':
-                            $templates[] = $fltr;
-                            break;
+                    if ('list' === $type) {
+                        $listIds[] = (int) $fltr;
+                    } elseif ('category' === $type) {
+                        foreach ($categories as $category) {
+                            if (($category['alias'] ?? null) === $fltr) {
+                                $catIds[] = (int) $category['id'];
+                                break;
+                            }
+                        }
+                    } elseif ('theme' === $type) {
+                        $templates[] = $fltr;
                     }
                 }
             }

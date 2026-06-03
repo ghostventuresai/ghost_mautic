@@ -37,10 +37,28 @@ class PointController extends AbstractFormController
 
         $pageHelper = $pageHelperFactory->make('mautic.point', $page);
 
-        $limit      = $pageHelper->getLimit();
-        $start      = $pageHelper->getStart();
-        $search     = $request->get('search', $request->getSession()->get('mautic.point.filter', ''));
-        $filter     = ['string' => $search, 'force' => []];
+        $limit          = $pageHelper->getLimit();
+        $start          = $pageHelper->getStart();
+        $search         = $request->get('search', $request->getSession()->get('mautic.point.filter', ''));
+        $filter         = ['string' => $search, 'force' => []];
+        /** @var \Mautic\CategoryBundle\Model\CategoryModel $categoryModel */
+        $categoryModel        = $this->getModel('category');
+        $categories           = $categoryModel->getLookupResults('point', '', 0);
+        $categoryFilterPrefix = $this->translator->trans('mautic.core.searchcommand.category');
+
+        $listFilters = [
+            'filters' => [
+                'placeholder' => $this->translator->trans('mautic.core.category.filter.placeholder'),
+                'multiple'    => true,
+                'groups'      => [
+                    'mautic.core.filter.categories' => [
+                        'options' => $categories,
+                        'prefix'  => $categoryFilterPrefix,
+                    ],
+                ],
+            ],
+        ];
+
         $orderBy    = $request->getSession()->get('mautic.point.orderby', 'p.name');
         $orderByDir = $request->getSession()->get('mautic.point.orderbydir', 'ASC');
         $pointModel = $this->getModel('point');
@@ -80,6 +98,7 @@ class PointController extends AbstractFormController
         return $this->delegateView([
             'viewParameters' => [
                 'searchValue' => $search,
+                'filters'     => $listFilters,
                 'items'       => $points,
                 'actions'     => $actions['actions'],
                 'page'        => $page,

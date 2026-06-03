@@ -5,6 +5,7 @@ namespace MauticPlugin\MauticFocusBundle\Controller;
 use Doctrine\Persistence\ManagerRegistry;
 use Mautic\CacheBundle\Cache\CacheProviderTagAwareInterface;
 use Mautic\CoreBundle\Controller\AbstractStandardFormController;
+use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
 use Mautic\CoreBundle\Factory\ModelFactory;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
@@ -26,6 +27,13 @@ use Symfony\Component\HttpFoundation\Response;
 
 class FocusController extends AbstractStandardFormController
 {
+    use CategoryListFiltersTrait;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected array $listFilters = [];
+
     /**
      * @phpstan-ignore-next-line
      */
@@ -54,6 +62,25 @@ class FocusController extends AbstractStandardFormController
     protected function getModelName(): string
     {
         return 'focus';
+    }
+
+    /**
+     * @param mixed   $start
+     * @param mixed   $limit
+     * @param mixed   $filter
+     * @param mixed   $orderBy
+     * @param mixed   $orderByDir
+     * @param mixed[] $args
+     *
+     * @return array{0: int, 1: array<int, mixed>}
+     */
+    protected function getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, array $args = []): array
+    {
+        $request           = $this->getCurrentRequest();
+        $categoryFilters   = $this->applyCategoryListFilter($request, 'mautic.'.$this->getSessionBase().'.list_filters', 'plugin:focus', 'c.id', $filter);
+        $this->listFilters = $categoryFilters['filters'];
+
+        return parent::getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, $args);
     }
 
     /**
@@ -136,6 +163,10 @@ class FocusController extends AbstractStandardFormController
      */
     public function getViewArguments(array $args, $action): array
     {
+        if ('index' === $action) {
+            $args['viewParameters']['filters'] = $this->listFilters;
+        }
+
         $cacheTimeout = (int) $this->coreParametersHelper->get('cached_data_timeout');
 
         if ('view' == $action) {

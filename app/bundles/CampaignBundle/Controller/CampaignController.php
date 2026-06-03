@@ -844,14 +844,17 @@ class CampaignController extends AbstractStandardFormController
         return '@MauticCampaign/Campaign';
     }
 
-    protected function getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, array $args = [])
+    /**
+     * @return array{0: int, 1: array<int, mixed>}
+     */
+    protected function getIndexItems($start, $limit, $filter, $orderBy, $orderByDir, array $args = []): array
     {
-        $session        = $this->getCurrentRequest()->getSession();
-        $currentFilters = $session->get('mautic.campaign.list_filters', []);
-        $updatedFilters = $this->requestStack->getCurrentRequest()->get('filters', false);
-
         $sourceLists = $this->getCampaignModel()->getSourceLists();
-        $listFilters = [
+        /** @var \Mautic\CategoryBundle\Model\CategoryModel $categoryModel */
+        $categoryModel        = $this->getModel('category');
+        $categories           = $categoryModel->getLookupResults('campaign', '', 0);
+        $categoryFilterPrefix = $this->translator->trans('mautic.core.searchcommand.category');
+        $listFilters          = [
             'filters' => [
                 'placeholder' => $this->translator->trans('mautic.campaign.filter.placeholder'),
                 'multiple'    => true,
@@ -864,21 +867,25 @@ class CampaignController extends AbstractStandardFormController
                         'options' => $sourceLists['lists'],
                         'prefix'  => 'list',
                     ],
+                    'mautic.core.filter.categories'     => [
+                        'options' => $categories,
+                        'prefix'  => $categoryFilterPrefix,
+                    ],
                 ],
             ],
         ];
 
-        if ($updatedFilters) {
-            // Filters have been updated
+        $session        = $this->getCurrentRequest()->getSession();
+        $currentFilters = $session->get('mautic.campaign.list_filters', []);
+        $updatedFilters = $this->requestStack->getCurrentRequest()->get('filters', false);
 
-            // Parse the selected values
+        if ($updatedFilters) {
             $newFilters     = [];
             $updatedFilters = json_decode($updatedFilters, true);
 
             if ($updatedFilters) {
                 foreach ($updatedFilters as $updatedFilter) {
-                    [$clmn, $fltr] = explode(':', $updatedFilter);
-
+                    [$clmn, $fltr]       = explode(':', $updatedFilter);
                     $newFilters[$clmn][] = $fltr;
                 }
 
@@ -891,27 +898,47 @@ class CampaignController extends AbstractStandardFormController
 
         $joinLists = $joinForms = false;
         if (!empty($currentFilters)) {
-            $listIds = [];
+            $listIds = $catIds = $formIds = [];
             foreach ($currentFilters as $type => $typeFilters) {
-                $listFilters['filters']['groups']['mautic.campaign.leadsource.'.$type]['values'] = $typeFilters;
-
-                foreach ($typeFilters as $fltr) {
-                    if ('list' == $type) {
-                        $listIds[] = (int) $fltr;
-                    } else {
-                        $formIds[] = (int) $fltr;
-                    }
+                if ($type === $categoryFilterPrefix) {
+                    $type = 'category';
                 }
+
+                $key = match ($type) {
+                    'list'     => 'mautic.campaign.leadsource.list',
+                    'form'     => 'mautic.campaign.leadsource.form',
+                    'category' => 'mautic.core.filter.categories',
+                    default    => $type,
+                };
+                $listFilters['filters']['groups'][$key]['values'] = $typeFilters;
+
+                $this->processTypeFilters($type, $typeFilters, $categories, $listIds, $formIds, $catIds);
             }
 
             if (!empty($listIds)) {
                 $joinLists         = true;
-                $filter['force'][] = ['column' => 'l.id', 'expr' => 'in', 'value' => $listIds];
+                $filter['force'][] = [
+                    'column' => 'l.id',
+                    'expr'   => 'in',
+                    'value'  => $listIds,
+                ];
             }
 
             if (!empty($formIds)) {
                 $joinForms         = true;
-                $filter['force'][] = ['column' => 'f.id', 'expr' => 'in', 'value' => $formIds];
+                $filter['force'][] = [
+                    'column' => 'f.id',
+                    'expr'   => 'in',
+                    'value'  => $formIds,
+                ];
+            }
+
+            if (!empty($catIds)) {
+                $filter['force'][] = [
+                    'column' => 'cat.id',
+                    'expr'   => 'in',
+                    'value'  => $catIds,
+                ];
             }
         }
 
@@ -1304,5 +1331,38 @@ class CampaignController extends AbstractStandardFormController
         }
 
         return $campaignLogCountsProcessed;
+    }
+
+    /**
+     * @param array<int|string, mixed>                $typeFilters
+     * @param array<int|string, array<string, mixed>> $categories
+     * @param array<int>                              $listIds
+     * @param array<int>                              $formIds
+     * @param array<int>                              $catIds
+     */
+    private function processTypeFilters(string $type, array $typeFilters, array $categories, array &$listIds, array &$formIds, array &$catIds): void
+    {
+        foreach ($typeFilters as $fltr) {
+            if ('list' === $type) {
+                $listIds[] = (int) $fltr;
+                continue;
+            }
+
+            if ('form' === $type) {
+                $formIds[] = (int) $fltr;
+                continue;
+            }
+
+            if ('category' !== $type) {
+                continue;
+            }
+
+            foreach ($categories as $category) {
+                if (($category['alias'] ?? null) === $fltr) {
+                    $catIds[] = (int) $category['id'];
+                    break;
+                }
+            }
+        }
     }
 }

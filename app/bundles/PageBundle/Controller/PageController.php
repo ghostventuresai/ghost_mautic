@@ -110,6 +110,23 @@ class PageController extends FormController
         if (!str_contains($search, "{$langSearchCommand}:")) {
             $filter['force'][] = ['column' => 'p.translationParent', 'expr' => 'isNull'];
         }
+        /** @var \Mautic\CategoryBundle\Model\CategoryModel $categoryModel */
+        $categoryModel        = $this->getModel('category');
+        $categories           = $categoryModel->getLookupResults('page', '', 0);
+        $categoryFilterPrefix = $this->translator->trans('mautic.core.searchcommand.category');
+
+        $listFilters = [
+            'filters' => [
+                'placeholder' => $this->translator->trans('mautic.core.category.filter.placeholder'),
+                'multiple'    => true,
+                'groups'      => [
+                    'mautic.core.filter.categories' => [
+                        'options' => $categories,
+                        'prefix'  => $categoryFilterPrefix,
+                    ],
+                ],
+            ],
+        ];
 
         $orderBy    = $request->getSession()->get('mautic.page.orderby', 'p.dateModified');
         $orderByDir = $request->getSession()->get('mautic.page.orderbydir', $this->getDefaultOrderDirection());
@@ -146,8 +163,9 @@ class PageController extends FormController
         return $this->delegateView([
             'viewParameters' => [
                 'searchValue' => $search,
+                'filters'     => $listFilters,
                 'items'       => $pages,
-                'categories'  => $model->getLookupResults('category', '', 0),
+                'categories'  => $categories,
                 'page'        => $page,
                 'limit'       => $limit,
                 'permissions' => $permissions,

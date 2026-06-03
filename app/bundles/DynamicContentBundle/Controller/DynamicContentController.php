@@ -2,12 +2,12 @@
 
 namespace Mautic\DynamicContentBundle\Controller;
 
+use Mautic\CoreBundle\Controller\CategoryListFiltersTrait;
 use Mautic\CoreBundle\Controller\FormController;
 use Mautic\CoreBundle\Form\Type\DateRangeType;
 use Mautic\CoreBundle\Model\AuditLogModel;
 use Mautic\DynamicContentBundle\Entity\DynamicContent;
 use Mautic\DynamicContentBundle\Model\DynamicContentModel;
-use Mautic\PageBundle\Model\PageModel;
 use Mautic\PageBundle\Model\TrackableModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class DynamicContentController extends FormController
 {
+    use CategoryListFiltersTrait;
+
     protected function getPermissions(): array
     {
         return (array) $this->security->isGranted(
@@ -64,6 +66,8 @@ class DynamicContentController extends FormController
             ],
         ];
 
+        $categoryFilters = $this->applyCategoryListFilter($request, 'mautic.dynamicContent.list_filters', 'dynamicContent', 'c.id', $filter);
+
         $orderBy    = $request->getSession()->get('mautic.dynamicContent.orderby', 'e.name');
         $orderByDir = $request->getSession()->get('mautic.dynamicContent.orderbydir', 'DESC');
 
@@ -82,11 +86,6 @@ class DynamicContentController extends FormController
 
         $tmpl = $request->isXmlHttpRequest() ? $request->get('tmpl', 'index') : 'index';
 
-        // retrieve a list of categories
-        $pageModel  = $this->getModel('page');
-        \assert($pageModel instanceof PageModel);
-        $categories = $pageModel->getLookupResults('category', '', 0);
-
         return $this->delegateView(
             [
                 'contentTemplate' => '@MauticDynamicContent/DynamicContent/list.html.twig',
@@ -97,8 +96,9 @@ class DynamicContentController extends FormController
                 ],
                 'viewParameters' => [
                     'searchValue' => $search,
+                    'filters'     => $categoryFilters['filters'],
                     'items'       => $entities,
-                    'categories'  => $categories,
+                    'categories'  => $categoryFilters['categories'],
                     'page'        => $page,
                     'limit'       => $limit,
                     'permissions' => $permissions,
