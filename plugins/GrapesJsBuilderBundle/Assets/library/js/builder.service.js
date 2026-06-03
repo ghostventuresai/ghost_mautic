@@ -635,7 +635,7 @@ export default class BuilderService {
       // trigger hide event on editor instance
       this.editor.trigger('hide');
     };
-    
+
     if (this.context?.form) {
       const $form = mQuery(this.context.form);
       $form
@@ -784,7 +784,7 @@ export default class BuilderService {
 
     blockToolbar.push('|', 'TokenPlugin', 'heading');
 
-    const blockConfig = Mautic.GetCkEditorConfigOptions(blockToolbar, tokenCallback) || {};
+    const blockConfig = Mautic.GetCkEditorConfigOptions(blockToolbar, tokenCallback, true) || {};
 
     blockConfig.licenseKey = 'GPL';
     blockConfig.mauticContentPolicy = contentPolicy;
