@@ -2,7 +2,9 @@
 
 namespace Mautic\FormBundle\Form\Type;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Mautic\CategoryBundle\Form\Type\CategoryListType;
+use Mautic\CoreBundle\Form\DataTransformer\IdToEntityModelTransformer;
 use Mautic\CoreBundle\Form\EventListener\CleanFormSubscriber;
 use Mautic\CoreBundle\Form\EventListener\FormExitSubscriber;
 use Mautic\CoreBundle\Form\Type\FormButtonsType;
@@ -20,6 +22,8 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
@@ -30,6 +34,7 @@ class FormType extends AbstractType
     public function __construct(
         private CorePermissions $security,
         private LanguageHelper $langHelper,
+        private EntityManagerInterface $em,
     ) {
     }
 
@@ -45,19 +50,67 @@ class FormType extends AbstractType
             'attr'       => ['class' => 'form-control'],
         ]);
 
+        $languageChoices = $this->langHelper->getLanguageChoices();
         $builder->add(
             'language',
             ChoiceType::class,
             [
-                'choices'           => $this->langHelper->getLanguageChoices(),
-                'label'             => 'mautic.core.config.form.locale',
-                'required'          => false,
-                'attr'              => [
+                'choices'     => $languageChoices,
+                'label'       => 'mautic.core.config.form.locale',
+                'required'    => false,
+                'attr'        => [
                     'class'   => 'form-control',
                     'tooltip' => 'mautic.form.form.locale.tooltip',
                 ],
-                'placeholder'       => '',
+                'placeholder' => '',
             ]
+        );
+
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($languageChoices): void {
+            $data = $event->getData();
+            if (!is_array($data) || !array_key_exists('language', $data)) {
+                return;
+            }
+            $value = (string) ($data['language'] ?? '');
+            if ('' === $value) {
+                return;
+            }
+            if (!in_array($value, $languageChoices, true)) {
+                $form              = $event->getForm();
+                $augmented         = $languageChoices;
+                $augmented[$value] = $value;
+                $form->add('language', ChoiceType::class, [
+                    'choices'     => $augmented,
+                    'label'       => 'mautic.core.config.form.locale',
+                    'required'    => false,
+                    'attr'        => [
+                        'class'   => 'form-control',
+                        'tooltip' => 'mautic.form.form.locale.tooltip',
+                    ],
+                    'placeholder' => '',
+                ]);
+            }
+        });
+
+        $transformer = new IdToEntityModelTransformer($this->em, Form::class);
+        $builder->add(
+            $builder->create(
+                'translationParent',
+                FormListType::class,
+                [
+                    'label'      => 'mautic.core.form.translation_parent',
+                    'label_attr' => ['class' => 'control-label'],
+                    'attr'       => [
+                        'class'   => 'form-control',
+                        'tooltip' => 'mautic.core.form.translation_parent.help',
+                    ],
+                    'required'    => false,
+                    'multiple'    => false,
+                    'placeholder' => 'mautic.core.form.translation_parent.empty',
+                    'top_level'   => 'translation',
+                    'ignore_ids'  => [(int) $options['data']->getId()],
+                ]
+            )->addModelTransformer($transformer)
         );
 
         $builder->add('formAttributes', TextType::class, [

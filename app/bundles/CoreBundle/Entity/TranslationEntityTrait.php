@@ -17,7 +17,7 @@ trait TranslationEntityTrait
      *
      * @var string
      */
-    #[Groups(['page:read', 'download:read', 'email:read'])]
+    #[Groups(['page:read', 'download:read', 'email:read', 'form:read'])]
     public $languageSlug;
 
     /**
@@ -25,7 +25,7 @@ trait TranslationEntityTrait
      *
      * @phpstan-var Collection<int, T>
      **/
-    #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write'])]
+    #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write', 'form:read', 'form:write'])]
     private $translationChildren;
 
     /**
@@ -33,10 +33,10 @@ trait TranslationEntityTrait
      *
      * @phpstan-var T|null
      **/
-    #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write'])]
+    #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write', 'form:read', 'form:write'])]
     private $translationParent;
 
-    #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write'])]
+    #[Groups(['page:read', 'page:write', 'download:read', 'download:write', 'email:read', 'email:write', 'dynamicContent:read', 'dynamicContent:write', 'form:read', 'form:write'])]
     private string $language = 'en';
 
     protected static function addTranslationMetadata(ClassMetadataBuilder $builder, string $entityClass, string $languageColumnName = 'lang'): void
@@ -181,13 +181,7 @@ trait TranslationEntityTrait
         return [$parent, $children];
     }
 
-    /**
-     * @param string                      $getter
-     * @param ?TranslationEntityInterface $variantParent
-     *
-     * @return int
-     */
-    protected function getAccumulativeTranslationCount($getter, $variantParent = null)
+    protected function getAccumulativeTranslationCount(string $getter, ?TranslationEntityInterface $variantParent = null): int
     {
         $count = 0;
 

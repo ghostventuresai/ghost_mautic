@@ -6,7 +6,7 @@ use Page\Acceptance\EmailsPage;
 
 class DisplayTestCest
 {
-    public function _before(\AcceptanceTester $I)
+    public function _before(\AcceptanceTester $I): void
     {
         $I->login('admin', 'Maut1cR0cks!');
     }
@@ -140,7 +140,7 @@ class DisplayTestCest
         $I->click('#emailform_unsubscribeForm_chosen'); // Open dropdown
 
         // Grab all dropdown options
-        $forms = $I->grabMultiple('#emailform_unsubscribeForm_chosen .chosen-results li');
+        $forms = $I->grabMultiple('#emailform_unsubscribeForm_chosen .chosen-results li:not(.group-result)');
 
         // Assert that each point group follows the format "name (id)"
         foreach ($forms as $form) {
