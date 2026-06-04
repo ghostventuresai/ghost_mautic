@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Mautic\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
+use Mautic\CoreBundle\Doctrine\DatabasePlatform;
 use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
-use Mautic\LeadBundle\Field\Helper\IndexHelper;
 
 final class Version20211020092759 extends PreUpAssertionMigration
 {
@@ -15,18 +15,62 @@ final class Version20211020092759 extends PreUpAssertionMigration
     protected function preUpAssertions(): void
     {
         $this->skipAssertion(
-            function (Schema $schema) {
-                $table = $schema->getTable($this->getPrefixedTableName(self::TABLE));
+            function () {
+                $tableName = $this->getPrefixedTableName(self::TABLE);
+                $platform  = $this->connection->getDatabasePlatform();
+                $indexName = $this->getIndexName();
 
-                return count($table->getIndexes()) >= IndexHelper::MAX_COUNT_ALLOWED || $table->hasIndex($this->getIndexName());
+                // Check index limit
+                $indexes = DatabasePlatform::listTableIndexes(
+                    $this->connection,
+                    $tableName
+                );
+                if (count($indexes) >= DatabasePlatform::getMaxIndexAllowed($platform)) {
+                    return true;
+                }
+
+                // Check if the specific index already exists (reliable way)
+                return $this->indexExists($tableName, $indexName);
             },
-            "Index {$this->getIndexName()} cannot be created because the {$this->getPrefixedTableName(self::TABLE)} has hit the table index limit or the index already exists"
+            sprintf(
+                'Index %s cannot be created because the %s table has hit the table index limit or the index already exists',
+                $this->getIndexName(),
+                $this->getPrefixedTableName(self::TABLE)
+            )
         );
     }
 
     public function up(Schema $schema): void
     {
-        $this->addSql("CREATE INDEX {$this->getIndexName()} ON {$this->getPrefixedTableName(self::TABLE)} (date_modified)");
+        $tableName = $this->getPrefixedTableName(self::TABLE);
+        $platform  = $this->connection->getDatabasePlatform();
+        $indexName = $this->getIndexName();
+
+        $this->addSql(
+            DatabasePlatform::getCreateIndexSql(
+                $platform,
+                $tableName,
+                $indexName,
+                ['date_modified']
+            )
+        );
+    }
+
+    public function down(Schema $schema): void
+    {
+        $platform  = $this->connection->getDatabasePlatform();
+        $tableName = $this->getPrefixedTableName(self::TABLE);
+        $indexName = $this->getIndexName();
+
+        $this->addSql(
+            DatabasePlatform::getDropIndexSql(
+                $platform,
+                $tableName,
+                $indexName,
+                false,
+                true
+            )
+        );
     }
 
     private function getIndexName(): string

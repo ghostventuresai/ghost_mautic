@@ -5,35 +5,57 @@ declare(strict_types=1);
 namespace Mautic\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
+use Mautic\CoreBundle\Doctrine\DatabasePlatform;
 use Mautic\CoreBundle\Doctrine\PreUpAssertionMigration;
 
 final class Version20211026153057 extends PreUpAssertionMigration
 {
+    protected const TABLE_NAME = 'lead_frequencyrules';
+    private const INDEX_NAME   = 'idx_frequency_date_added';
+
     protected function preUpAssertions(): void
     {
+        $tableName = $this->getPrefixedTableName(self::TABLE_NAME);
+        $indexName = $this->getPrefixedIndexName();
+
         $this->skipAssertion(
-            fn (Schema $schema) => $schema->getTable($this->getTableName())->hasIndex($this->getIndexName()),
-            "Index {$this->getIndexName()} already exists"
+            fn () => $this->indexExists($tableName, $indexName),
+            sprintf('Index %s already exists', self::INDEX_NAME)
         );
     }
 
     public function up(Schema $schema): void
     {
-        $this->addSql("CREATE INDEX {$this->getIndexName()} ON {$this->getTableName()} (`lead_id`, `date_added`)");
+        $tableName = $this->getPrefixedTableName(self::TABLE_NAME);
+        $platform  = $this->connection->getDatabasePlatform();
+        $indexName = $this->getPrefixedIndexName();
+
+        $this->addSql(
+            DatabasePlatform::getCreateIndexSql(
+                $platform,
+                $tableName,
+                $indexName,
+                ['lead_id', 'date_added']
+            )
+        );
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql("DROP INDEX {$this->getIndexName()} ON {$this->getTableName()}");
+        $platform  = $this->connection->getDatabasePlatform();
+        $indexName = $this->getPrefixedIndexName();
+
+        $this->addSql(
+            DatabasePlatform::getDropIndexSql(
+                $platform,
+                $indexName,
+                $this->getPrefixedTableName(self::TABLE_NAME)
+            ),
+        );
     }
 
-    private function getTableName(): string
+    private function getPrefixedIndexName(): string
     {
-        return "{$this->prefix}lead_frequencyrules";
-    }
-
-    private function getIndexName(): string
-    {
-        return "{$this->prefix}idx_frequency_date_added";
+        return $this->prefix.self::INDEX_NAME;
     }
 }

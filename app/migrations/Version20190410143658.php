@@ -1,64 +1,92 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mautic\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Exception\SkipMigration;
 use Mautic\CoreBundle\Doctrine\AbstractMauticMigration;
+use Mautic\CoreBundle\Doctrine\DatabasePlatform;
 
 class Version20190410143658 extends AbstractMauticMigration
 {
-    /**
-     * @throws \Doctrine\DBAL\Schema\SchemaException
-     */
     public function preUp(Schema $schema): void
     {
-        $newIndexName = $this->getNewIndexName();
         $tableName    = $this->getTableName();
-        $table        = $schema->getTable($tableName);
+        $newIndexName = $this->getNewIndexName();
 
-        if (true === $table->hasIndex($newIndexName)) {
-            throw new SkipMigration('Schema includes this migration');
+        // Check real existence via SQL (case-insensitive where needed)
+        if ($this->indexExists($tableName, $newIndexName)) {
+            throw new SkipMigration('The composite index already exists - skipping');
         }
     }
 
-    /**
-     * @throws \Doctrine\DBAL\Schema\SchemaException
-     */
     public function up(Schema $schema): void
     {
-        $newIndexName = $this->getNewIndexName();
+        $platform     = $this->connection->getDatabasePlatform();
         $tableName    = $this->getTableName();
-        $oldIndexName = $this->getOldIndexName($tableName);
+        $newIndexName = $this->getNewIndexName();
 
-        $this->addSql("ALTER TABLE {$tableName} ADD INDEX {$newIndexName} (lead_id, channel, reason);");
-        if ($schema->getTable($tableName)->hasIndex($oldIndexName)) {
-            $this->addSql("ALTER TABLE {$tableName} DROP INDEX {$oldIndexName};");
+        // Skip creation if already exists (extra safety)
+        if ($this->indexExists($tableName, $newIndexName)) {
+            return;
+        }
+
+        $this->addSql(
+            DatabasePlatform::getCreateIndexSql(
+                $platform,
+                $tableName,
+                $newIndexName,
+                ['lead_id', 'channel', 'reason']
+            )
+        );
+
+        // Drop any old single-column lead_id indexes (find dynamically)
+        $oldIndexes = $this->findSingleLeadIdIndexes($tableName);
+
+        foreach ($oldIndexes as $oldName) {
+            $this->addSql(
+                DatabasePlatform::getDropIndexSql(
+                    $platform,
+                    $tableName,
+                    $oldName,
+                    false,
+                    true
+                )
+            );
         }
     }
 
     /**
-     * @param string $tableName
+     * Find any single-column indexes on lead_id (to safely drop old ones).
      *
-     * @return string
+     * @return array<string>
      */
-    private function getOldIndexName($tableName)
+    private function findSingleLeadIdIndexes(string $tableName): array
     {
-        return $this->generatePropertyName($tableName, 'idx', ['lead_id']);
+        $indexes = DatabasePlatform::listTableIndexes(
+            $this->connection,
+            $tableName
+        );
+
+        $toDrop = [];
+        foreach ($indexes as $index) {
+            $columns = $index->getColumns();
+            if (1 === count($columns) && 'lead_id' === $columns[0]) {
+                $toDrop[] = $index->getName();
+            }
+        }
+
+        return $toDrop;
     }
 
-    /**
-     * @return string
-     */
-    private function getNewIndexName()
+    private function getNewIndexName(): string
     {
         return "{$this->prefix}leadid_reason_channel";
     }
 
-    /**
-     * @return string
-     */
-    private function getTableName()
+    private function getTableName(): string
     {
         return "{$this->prefix}lead_donotcontact";
     }

@@ -2,14 +2,25 @@
 
 namespace Mautic\LeadBundle\Segment\Query\Expression;
 
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Query\Expression\ExpressionBuilder as BaseExpressionBuilder;
+use Mautic\CoreBundle\Doctrine\DatabasePlatform;
 use Mautic\LeadBundle\Segment\Exception\SegmentQueryException;
 
 class ExpressionBuilder extends BaseExpressionBuilder
 {
-    public const REGEXP  = 'REGEXP';
+    public const REGEXP            = 'REGEXP';
 
-    public const BETWEEN = 'BETWEEN';
+    public const BETWEEN           = 'BETWEEN';
+
+    private AbstractPlatform $platform;
+
+    public function __construct(Connection $connection)
+    {
+        $this->platform = $connection->getDatabasePlatform();
+        parent::__construct($connection);
+    }
 
     /**
      * Creates a between comparison expression.
@@ -54,12 +65,10 @@ class ExpressionBuilder extends BaseExpressionBuilder
      *
      * @param mixed $x the left expression
      * @param mixed $y the right expression
-     *
-     * @return string
      */
-    public function regexp($x, $y)
+    public function regexp($x, $y): string
     {
-        return $this->comparison($x, self::REGEXP, $y);
+        return DatabasePlatform::getRegexpExpression($this->platform, $x, $y);
     }
 
     /**
@@ -77,7 +86,7 @@ class ExpressionBuilder extends BaseExpressionBuilder
      */
     public function notRegexp($x, $y): string
     {
-        return 'NOT '.$this->comparison($x, self::REGEXP, $y);
+        return DatabasePlatform::getRegexpExpression($this->platform, $x, $y, true);
     }
 
     /**

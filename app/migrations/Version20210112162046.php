@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Mautic\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\Exception\SkipMigration;
 use Mautic\CoreBundle\Doctrine\AbstractMauticMigration;
+use Mautic\CoreBundle\Doctrine\DatabasePlatform;
 
 final class Version20210112162046 extends AbstractMauticMigration
 {
@@ -14,40 +16,52 @@ final class Version20210112162046 extends AbstractMauticMigration
 
     public function preUp(Schema $schema): void
     {
-        $this->skipIf(
-            $this->indexExists($schema),
-            sprintf('Index `%s` already exists. Skipping the migration', static::INDEX_NAME)
-        );
+        $tableName = $this->getPrefixedTableName(self::TABLE_NAME);
+
+        if ($this->indexExists($tableName, self::INDEX_NAME)) {
+            throw new SkipMigration(sprintf('Index `%s` already exists. Skipping the migration', self::INDEX_NAME));
+        }
     }
 
     public function up(Schema $schema): void
     {
-        $this->addSql(sprintf(
-            'ALTER TABLE `%s` ADD INDEX `%s` (`integration`, `internal_object_name`, `last_sync_date`);',
-            $this->getPrefixedTableName(),
-            static::INDEX_NAME
-        ));
+        $platform  = $this->connection->getDatabasePlatform();
+        $tableName = $this->getPrefixedTableName(self::TABLE_NAME);
+
+        $this->addSql(
+            DatabasePlatform::getCreateIndexSql(
+                $platform,
+                $tableName,
+                self::INDEX_NAME,
+                ['integration', 'internal_object_name', 'last_sync_date'],
+                false,
+                true
+            )
+        );
     }
 
     public function preDown(Schema $schema): void
     {
-        $this->skipIf(
-            !$this->indexExists($schema),
-            sprintf('Index `%s` doesn\'t exist. Skipping reverting the migration', static::INDEX_NAME)
-        );
+        $tableName = $this->getPrefixedTableName(self::TABLE_NAME);
+
+        if (!$this->indexExists($tableName, self::INDEX_NAME)) {
+            throw new SkipMigration(sprintf('Index `%s` doesn\'t exist. Skipping reverting the migration', self::INDEX_NAME));
+        }
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql(sprintf(
-            'ALTER TABLE `%s` DROP INDEX `%s`;',
-            $this->getPrefixedTableName(),
-            static::INDEX_NAME
-        ));
-    }
+        $platform  = $this->connection->getDatabasePlatform();
+        $tableName = $this->getPrefixedTableName(self::TABLE_NAME);
 
-    private function indexExists(Schema $schema): bool
-    {
-        return $schema->getTable($this->getPrefixedTableName())->hasIndex(static::INDEX_NAME);
+        $this->addSql(
+            DatabasePlatform::getDropIndexSql(
+                $platform,
+                $tableName,
+                self::INDEX_NAME,
+                true,
+                true
+            )
+        );
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mautic\InstallBundle\Tests\EventListener;
 
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\MySQLPlatform;
 use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
@@ -24,11 +26,26 @@ class DoctrineEventSubscriberTest extends TestCase
      */
     private MockObject $entityManager;
 
+    /**
+     * @var Connection&MockObject
+     */
+    private MockObject $connection;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->entityManager = $this->createMock(EntityManagerInterface::class);
+        $this->connection    = $this->createMock(Connection::class);
+
+        // Default to MySQL platform for backward compatibility with existing tests
+        $platform = new MySQLPlatform();
+
+        $this->connection->method('getDatabasePlatform')
+            ->willReturn($platform);
+
+        $this->entityManager->method('getConnection')
+            ->willReturn($this->connection);
     }
 
     public function testSubscriberWillAddCorrectIndexes(): void

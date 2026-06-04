@@ -3,6 +3,7 @@
 namespace Mautic\LeadBundle\Entity;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Mautic\CoreBundle\Doctrine\DatabasePlatform;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\LeadBundle\Exception\PrimaryCompanyNotFoundException;
 
@@ -36,7 +37,7 @@ class CompanyLeadRepository extends CommonRepository
                 // Only one company should be set as primary so reset all in order to let the entity update the one
                 $qb = $this->getEntityManager()->getConnection()->createQueryBuilder()
                     ->update(MAUTIC_TABLE_PREFIX.'companies_leads')
-                    ->set('is_primary', 0);
+                    ->set('is_primary', 'FALSE');
 
                 $qb->where(
                     $qb->expr()->in('lead_id', $contacts)
@@ -57,8 +58,8 @@ class CompanyLeadRepository extends CommonRepository
         $q->select('cl.company_id, cl.date_added as date_associated, cl.is_primary, comp.*')
             ->from(MAUTIC_TABLE_PREFIX.'companies_leads', 'cl')
             ->join('cl', MAUTIC_TABLE_PREFIX.'companies', 'comp', 'comp.id = cl.company_id')
-        ->where('cl.lead_id = :leadId')
-        ->setParameter('leadId', $leadId);
+            ->where('cl.lead_id = :leadId')
+            ->setParameter('leadId', $leadId);
 
         if ($companyId) {
             $q->andWhere(
@@ -68,7 +69,7 @@ class CompanyLeadRepository extends CommonRepository
 
         if ($onlyPrimary) {
             $q->andWhere(
-                $q->expr()->eq('cl.is_primary', true)
+                $q->expr()->eq('cl.is_primary', 'TRUE')
             );
         }
 
@@ -214,16 +215,16 @@ class CompanyLeadRepository extends CommonRepository
             ->from(MAUTIC_TABLE_PREFIX.'companies_leads', 'cl');
         $q->where($q->expr()->eq('cl.company_id', ':companyId'))
             ->setParameter('companyId', $company->getId())
-            ->andWhere('cl.is_primary = 1');
+            ->andWhere('cl.is_primary = TRUE');
         $leadIds = $q->executeQuery()->fetchOne();
         if (!empty($leadIds)) {
             $this->getEntityManager()->getConnection()->createQueryBuilder()
-            ->update(MAUTIC_TABLE_PREFIX.'leads')
-            ->set('company', ':company')
-            ->setParameter('company', $company->getName())
-            ->where(
-                $q->expr()->in('id', $leadIds)
-            )->executeStatement();
+                ->update(MAUTIC_TABLE_PREFIX.'leads')
+                ->set('company', ':company')
+                ->setParameter('company', $company->getName())
+                ->where(
+                    $q->expr()->in('id', $leadIds)
+                )->executeStatement();
         }
     }
 
@@ -234,7 +235,7 @@ class CompanyLeadRepository extends CommonRepository
         $qb->where(
             $qb->expr()->eq('lead_id', $leadId)
         )->andWhere(
-            $qb->expr()->eq('is_primary', 1)
+            $qb->expr()->eq('is_primary', 'TRUE')
         )->executeStatement();
     }
 
@@ -242,7 +243,12 @@ class CompanyLeadRepository extends CommonRepository
     {
         $conn = $this->getEntityManager()->getConnection();
         do {
-            $sql = 'DELETE FROM '.MAUTIC_TABLE_PREFIX.'companies_leads WHERE is_primary = 0 LIMIT '.self::DELETE_BATCH_SIZE;
+            $sql = DatabasePlatform::getRemoveSecondaryCompaniesSql(
+                $conn->getDatabasePlatform(),
+                MAUTIC_TABLE_PREFIX.'companies_leads',
+                self::DELETE_BATCH_SIZE
+            );
+
             $row = $conn->executeStatement($sql);
         } while ($row);
     }
@@ -254,7 +260,7 @@ class CompanyLeadRepository extends CommonRepository
         $qb->where(
             $qb->expr()->eq('lead_id', $leadId)
         )->andWhere(
-            $qb->expr()->eq('is_primary', 0)
+            $qb->expr()->eq('is_primary', 'FALSE')
         )->executeStatement();
     }
 }

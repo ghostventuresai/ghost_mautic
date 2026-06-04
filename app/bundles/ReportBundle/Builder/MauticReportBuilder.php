@@ -6,6 +6,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Mautic\ChannelBundle\Helper\ChannelListHelper;
+use Mautic\CoreBundle\Doctrine\DatabasePlatform;
 use Mautic\CoreBundle\Helper\InputHelper;
 use Mautic\ReportBundle\Entity\Report;
 use Mautic\ReportBundle\Event\ReportGeneratorEvent;
@@ -14,6 +15,13 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 final class MauticReportBuilder implements ReportBuilderInterface
 {
+    public const IDENTIFIER_PATTERN =  '/([`"]?[a-z_][a-z0-9_]*[`"]?\.[`"]?[a-z_][a-z0-9_]*[`"]?)/i';
+    /**
+     * @SuppressWarnings("php:S5843")
+     * Reason: This regex is intentionally complex to handle most basic cases
+     */
+    public const LITERAL_AGGREGATE_PATTERN = '/^\s*((\d+\.?\d*)|(COUNT|SUM|AVG|MIN|MAX|SELECT)\s*\(\s*(\*|\d+)\s*\))\s*$/ix';
+
     /**
      * @var array
      */
@@ -132,6 +140,9 @@ final class MauticReportBuilder implements ReportBuilderInterface
         // Build the QUERY
         $queryBuilder = $event->getQueryBuilder();
 
+        // Get Platform
+        $platform = $this->db->getDatabasePlatform();
+
         // Set Content Template
         $this->contentTemplate = $event->getContentTemplate();
         $standardFilters       = $this->entity->getFilters();
@@ -182,36 +193,42 @@ final class MauticReportBuilder implements ReportBuilderInterface
             }
         }
 
+        $orderByColumns = [];
         // Build ORDER BY clause
         if (!empty($options['order'])) {
             if (is_array($options['order'])) {
                 if (isset($options['order']['column'])) {
                     $queryBuilder->orderBy($options['order']['column'], $options['order']['direction']);
+                    $orderByColumns[] = $options['order']['column'];
                 } elseif (!empty($options['order'][0][1])) {
                     [$column, $dir] = $options['order'];
                     $queryBuilder->orderBy($column, $dir);
+                    $orderByColumns[] = $column;
                 } else {
                     foreach ($options['order'] as $order) {
                         $queryBuilder->orderBy($order);
+                        $orderByColumns[] = $order;
                     }
                 }
             } else {
                 $queryBuilder->orderBy($options['order']);
+                $orderByColumns[] = $options['order'];
             }
         } elseif ($order = $this->entity->getTableOrder()) {
             foreach ($order as $o) {
                 if (!empty($options['columns'][$o['column']]['formula'])) {
                     $queryBuilder->orderBy($options['columns'][$o['column']]['formula'], $o['direction']);
+                    $orderByColumns[] = $o['column'];
                 } elseif (!empty($o['column'])) {
                     $queryBuilder->orderBy($o['column'], $o['direction']);
+                    $orderByColumns[] = $o['column'];
                 }
             }
         }
 
         // Build GROUP BY
+        $groupByColumns = [];
         if ($groupByOptions = $this->entity->getGroupBy()) {
-            $groupByColumns = [];
-
             foreach ($groupByOptions as $groupBy) {
                 if (isset($options['columns'][$groupBy])) {
                     $fieldOptions = $options['columns'][$groupBy];
@@ -230,6 +247,10 @@ final class MauticReportBuilder implements ReportBuilderInterface
         } elseif (!empty($options['groupby']) && empty($groupByOptions)) {
             $queryBuilder->addGroupBy($options['groupby']);
         }
+
+        // Get any existing GROUP BY columns from the query builder
+        $existingGroupBy = $queryBuilder->getQueryPart('groupBy') ?: [];
+        $groupByColumns  = array_merge($groupByColumns, (array) $existingGroupBy);
 
         // Build LIMIT clause
         if (!empty($options['limit'])) {
@@ -268,7 +289,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                         } elseif (isset($fieldOptions['formula'])) {
                             $selectText = $fieldOptions['formula'];
                         } else {
-                            $selectText = $this->sanitizeColumnName($field);
+                            $selectText = DatabasePlatform::quoteColumn($platform, $field);
                         }
                     }
 
@@ -280,7 +301,7 @@ final class MauticReportBuilder implements ReportBuilderInterface
                     }
 
                     if (isset($fieldOptions['alias'])) {
-                        $selectText .= ' AS '.$fieldOptions['alias'];
+                        $selectText .= ' AS '.$this->db->quoteIdentifier($fieldOptions['alias']);
                     }
 
                     $selectColumns[] = $selectText;
@@ -304,8 +325,9 @@ final class MauticReportBuilder implements ReportBuilderInterface
         $queryBuilder->addSelect($selectColumns);
 
         // Add Aggregators
-        $aggregators      = $this->entity->getAggregators();
-        $aggregatorSelect = [];
+        $aggregators       = $this->entity->getAggregators();
+        $aggregatorSelect  = [];
+        $aggregatedColumns = [];
 
         if ($aggregators && $groupByOptions) {
             foreach ($aggregators as $aggregator) {
@@ -315,12 +337,63 @@ final class MauticReportBuilder implements ReportBuilderInterface
                     $columnSelect = $aggregator['column'];
                 }
 
-                $selectText = sprintf('%s(%s)', $aggregator['function'], $columnSelect);
+                // Recursively sanitize inner column references
+                $innerExpression = $this->sanitizeExpression($columnSelect);
 
-                $aggregatorSelect[] = sprintf("%s AS '%s %s'", $selectText, $aggregator['function'], $aggregator['column']);
+                $selectText = DatabasePlatform::getAggregatorExpression(
+                    $this->db->getDatabasePlatform(),
+                    $aggregator['function'],
+                    $innerExpression
+                );
+
+                $alias               = sprintf('%s %s', $aggregator['function'], $aggregator['column']);
+                $quotedAlias         = DatabasePlatform::quoteIdentifier($platform, $alias);
+                $aggregatorSelect[]  = sprintf('%s AS %s', $selectText, $quotedAlias);
+                $aggregatedColumns[] = $columnSelect; // Track aggregated columns
             }
 
             $queryBuilder->addSelect($aggregatorSelect);
+        }
+
+        // Ensure all non-aggregated SELECT/ORDER columns are in GROUP BY
+        $allSelectColumns = array_merge(array_merge($selectColumns, $event->getSelectColumns() ?: []), $orderByColumns);
+        if ($allSelectColumns && ($groupByColumns || $existingGroupBy || $aggregators)) {
+            $nonAggregatedColumns = [];
+
+            // 1. Normalize GROUP BY columns
+            $normalizedGroupBy = array_map(
+                fn ($col) => DatabasePlatform::unquoteIdentifier($platform, $col),
+                (array) $groupByColumns
+            );
+
+            // 2. Normalize aggregated columns
+            $normalizedAggregated = array_map(
+                fn ($col) => DatabasePlatform::unquoteIdentifier($platform, $col),
+                $aggregatedColumns
+            );
+            // 3. Extract base column names from selectColumns
+            foreach ($allSelectColumns as $select) {
+                $columns = $this->extractColumnsFromSelect($select);
+
+                foreach ($columns as $column) {
+                    // Normalize for comparison
+                    $normalizedColumn = DatabasePlatform::unquoteIdentifier($platform, $column);
+
+                    // Skip if already in GROUP BY or aggregated (using normalized comparison)
+                    if (in_array($normalizedColumn, $normalizedGroupBy) || in_array($normalizedColumn, $normalizedAggregated)) {
+                        continue;
+                    }
+
+                    $nonAggregatedColumns[] = $column;  // Add the original (usually sanitized) version
+                }
+            }
+
+            // 4. Add missing non-aggregated columns to groupByColumns
+            $groupByColumns = array_merge($groupByColumns, $nonAggregatedColumns);
+            $queryBuilder->resetQueryPart('groupBy'); // Clear existing GROUP BY
+            if ($groupByColumns) {
+                $queryBuilder->addGroupBy($groupByColumns); // Add updated GROUP BY
+            }
         }
 
         return $queryBuilder;
@@ -568,15 +641,180 @@ final class MauticReportBuilder implements ReportBuilderInterface
     }
 
     /**
-     * We must sanitize the table aliases as they might be auto generated.
-     * Aliases like "8e296a06" makes MySql to think it is a number.
-     * Expects param in format "table_alias.column_name".
+     * Extracts qualified column references (table.column) from a SELECT expression.
+     *
+     * - Preserves original quoting (backticks for MySQL, double quotes for PostgreSQL, or unquoted).
+     * - Handles simple columns: e.subject, `e`.`subject`, "e"."subject"
+     * - Handles columns inside common functions: CONCAT, IFNULL, IF, ROUND, CASE, etc.
+     * - Skips pure aggregates/constants with no real columns: COUNT(*), SUM(1), 'literal', 123
+     * - Completely skips any column references that appear inside subqueries (including correlated references like e.id inside a scalar subquery)
+     * - Handles nested parentheses and multiple subqueries correctly
+     * - Returns array of unique matched column strings (with original quoting preserved), in order of first appearance.
+     *
+     * @param string $selectExpression The raw SELECT part
+     *
+     * @return array<string>
      */
-    private function sanitizeColumnName(string $fullColumnName): string
+    private function extractColumnsFromSelect(string $selectExpression): array
     {
-        [$tableAlias, $columnName] = explode('.', $fullColumnName);
+        $expr = preg_replace('/\s+AS\s+.*$/i', '', trim($selectExpression));
 
-        return "`{$tableAlias}`.`{$columnName}`";
+        if (preg_match(self::LITERAL_AGGREGATE_PATTERN, $expr)) {
+            return [];
+        }
+
+        $subqueryRanges = $this->getSubqueryRanges($expr);
+
+        $columns = [];
+        if (preg_match_all(self::IDENTIFIER_PATTERN, $expr, $matches, PREG_OFFSET_CAPTURE)) {
+            $columns = $this->filterTopLevelIdentifiers($matches[1], $subqueryRanges);
+        }
+
+        return array_values(array_unique($columns));
+    }
+
+    /**
+     * Scans the expression to find the start and end positions of all top-level subqueries.
+     *
+     * @param string $expr The SQL expression to scan
+     *
+     * @return array<int, array{int, int}> A list of [start, end] offsets
+     */
+    private function getSubqueryRanges(string $expr): array
+    {
+        $ranges = [];
+        $length = strlen($expr);
+        $offset = 0;
+
+        while ($offset < $length) {
+            if ('(' === $expr[$offset] && $this->isSubqueryStart($expr, $offset + 1)) {
+                $closingPos = $this->findMatchingParenthesis($expr, $offset);
+                if (null !== $closingPos) {
+                    $ranges[] = [$offset, $closingPos];
+                    $offset   = $closingPos + 1;
+                    continue;
+                }
+            }
+            ++$offset;
+        }
+
+        return $ranges;
+    }
+
+    /**
+     * Determines if the content following an opening parenthesis is a SELECT statement.
+     *
+     * @param string $expr   The SQL expression
+     * @param int    $offset The position immediately after the opening parenthesis
+     */
+    private function isSubqueryStart(string $expr, int $offset): bool
+    {
+        $remaining = substr($expr, $offset);
+
+        return (bool) preg_match('/^\s*SELECT/i', $remaining);
+    }
+
+    /**
+     * Finds the offset of the matching closing parenthesis for an opening one,
+     * accounting for nested parentheses.
+     *
+     * @param string $expr    The SQL expression
+     * @param int    $openPos The position of the opening parenthesis
+     *
+     * @return int|null The position of the matching parenthesis, or null if unbalanced
+     */
+    private function findMatchingParenthesis(string $expr, int $openPos): ?int
+    {
+        $level  = 0;
+        $length = strlen($expr);
+
+        for ($i = $openPos; $i < $length; ++$i) {
+            if ('(' === $expr[$i]) {
+                ++$level;
+            } elseif (')' === $expr[$i]) {
+                --$level;
+            }
+
+            if (0 === $level) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Filters out identifiers that are located within identified subquery ranges.
+     *
+     * @param array<int, array{0: string, 1: int}> $matches Matches from PREG_OFFSET_CAPTURE
+     * @param array<int, array{0: int, 1: int}>    $ranges  List of [start, end] subquery offsets
+     *
+     * @return array<int, string> Columns outside of subqueries
+     */
+    private function filterTopLevelIdentifiers(array $matches, array $ranges): array
+    {
+        $filtered = [];
+        foreach ($matches as [$col, $pos]) {
+            if (!$this->isPositionInsideRanges($pos, $ranges)) {
+                $filtered[] = $col;
+            }
+        }
+
+        return $filtered;
+    }
+
+    /**
+     * @param int                               $pos    The position to check
+     * @param array<int, array{0: int, 1: int}> $ranges List of [start, end] subquery offsets
+     */
+    private function isPositionInsideRanges(int $pos, array $ranges): bool
+    {
+        foreach ($ranges as [$start, $end]) {
+            if ($pos >= $start && $pos <= $end) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Sanitizes expressions recursively.
+     * - If the expression starts with a function (AVG(, IF(, ROUND(, etc.) or contains SELECT,
+     *   it recurses into the arguments and sanitizes only real column references (table.column).
+     * - Simple labels/aliases that are not expressions are left untouched.
+     */
+    private function sanitizeExpression(string $expression): string
+    {
+        $trimmed  = trim($expression);
+        $platform = $this->db->getDatabasePlatform();
+
+        // If it's a simple label/alias (no function, no parentheses, no SELECT), leave it as-is
+        if (!$this->isComplexExpression($trimmed)) {
+            if (preg_match(self::IDENTIFIER_PATTERN, $trimmed)) {
+                return DatabasePlatform::quoteColumn($platform, $trimmed); // if its simple column, we sanitize it, otherwise its inner query
+            }
+
+            return $trimmed;
+        }
+
+        // Recursively sanitize all column references inside the expression
+        return preg_replace_callback(
+            self::IDENTIFIER_PATTERN,
+            fn ($matches) => DatabasePlatform::quoteColumn($platform, $matches[1]),
+            $trimmed
+        );
+    }
+
+    /**
+     * Returns true if the string looks like a complex SQL expression (function call or SELECT).
+     */
+    private function isComplexExpression(string $expression): bool
+    {
+        $expr = trim($expression);
+
+        // Starts with a function name followed by '(' or contains SELECT
+        return preg_match('/^\w+\s*\(/i', $expr) || 0 === stripos($expr, 'SELECT');
     }
 
     /**
